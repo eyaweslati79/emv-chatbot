@@ -14,3 +14,20 @@ class IngestResponse(BaseModel):
     status: str
     chunkCount: int
     message: str
+
+
+class ChunkPreview(BaseModel):
+    documentId: str
+    documentTitle: str
+    book: str
+    version: str | None = None
+    page: int
+    section: str | None = None
+    text: str
+
+
+class IngestPreviewResponse(BaseModel):
+    status: str
+    pagesExtracted: int
+    chunksCreated: int
+    sampleChunks: list[ChunkPreview]

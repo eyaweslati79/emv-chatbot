@@ -25,6 +25,13 @@ npm-debug.log*
 .env
 .env.local
 
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
 # OS
 .DS_Store
 Thumbs.db
