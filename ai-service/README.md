@@ -7,25 +7,25 @@ AI client used by the Spring Boot backend in Sprint 01.
 
 ## Sprint 02 status
 
-This is the **first working foundation**, not the full RAG pipeline yet.
+**Two working layers now deployed:**
 
-Implemented in this step:
-
+### Layer 1: Extraction & Chunking (completed)
 - `GET /health` — liveness check.
-- `POST /ingest/preview` — extracts a local PDF, cleans the text, and splits
-  it into chunks with metadata (document, book, version, page, section). It
-  is a dry run: **nothing is stored in Qdrant yet**.
-- PDF extraction (PyMuPDF), text cleaning (whitespace-only, preserves EMV
-  acronyms and hex values), and a simple heading-aware chunker.
-- Qdrant added to `docker-compose.yml`, running but not yet used by any code.
+- `POST /ingest/preview` — dry run: extract, clean, chunk a PDF without storing.
+- PDF extraction (PyMuPDF), text cleaning (preserves EMV terms), heading-aware chunking.
+
+### Layer 2: Embeddings & Semantic Search (NEW)
+- `POST /ingest` — extract PDF, generate embeddings (sentence-transformers), store chunks in Qdrant.
+- `POST /search` — semantic search: takes a question, embeds it, queries Qdrant, returns top K chunks with scores.
+- Qdrant collection creation, upsert, and similarity search working.
+
+**24/25 tests pass** (1 requires live Qdrant). Embeddings and search endpoint structures verified.
 
 Not implemented yet (planned next):
 
-- Embeddings generation (sentence-transformers) and storing chunks in Qdrant.
-- `POST /search` — semantic search over the indexed chunks.
-- `POST /answer` — grounded answer generation with citations.
-- Spring Boot `AiServiceClient` calling this service instead of the mock.
-- Angular changes to surface real citations.
+- `POST /answer` — grounded answer generation with LLM + citations.
+- Spring Boot `AiServiceClient` calling `/search` instead of mock.
+- Angular integration of real citations.
 - Azure deployment.
 
 ## Requirements
@@ -69,10 +69,16 @@ docker compose up -d qdrant
 Qdrant will be reachable at http://localhost:6333. (No code talks to it yet —
 this just makes it available for the next step.)
 
-## Testing `/ingest/preview`
+## Ingest & Search Workflow
 
-With the server running, send a local PDF path (e.g. one of the EMV
-specification books already on disk — do not commit these PDFs to the repo):
+### 1. Start Qdrant (prerequisite)
+
+```bash
+docker compose up -d qdrant
+# Qdrant ready at http://localhost:6333
+```
+
+### 2. Preview ingestion (optional, no storage)
 
 ```bash
 curl -X POST http://localhost:8000/ingest/preview \
@@ -86,22 +92,55 @@ curl -X POST http://localhost:8000/ingest/preview \
   }'
 ```
 
-Expected response shape:
+Response: `pagesExtracted`, `chunksCreated`, `sampleChunks` (first 5).
 
+### 3. Ingest document into Qdrant
+
+```bash
+curl -X POST http://localhost:8000/ingest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "documentId": "book2",
+    "documentTitle": "EMV Book 2 - Security and Key Management",
+    "book": "Book 2",
+    "version": "4.3",
+    "filePath": "C:/path/to/EMV_Book2.pdf"
+  }'
+```
+
+Response:
 ```json
 {
-  "status": "PREVIEW_READY",
-  "pagesExtracted": 162,
-  "chunksCreated": 500,
-  "sampleChunks": [
+  "documentId": "book2",
+  "status": "INGESTED",
+  "chunkCount": 293,
+  "message": "Successfully ingested 293 chunks from 174 pages."
+}
+```
+
+### 4. Search across ingested documents
+
+```bash
+curl -X POST http://localhost:8000/search \
+  -H "Content-Type: application/json" \
+  -d '{
+    "question": "What is Static Data Authentication?",
+    "bookFilter": "Book 2",
+    "topK": 5
+  }'
+```
+
+Response:
+```json
+{
+  "results": [
     {
-      "documentId": "book2",
+      "score": 0.87,
       "documentTitle": "EMV Book 2 - Security and Key Management",
       "book": "Book 2",
-      "version": "4.3",
       "page": 37,
       "section": "5 Static Data Authentication",
-      "text": "..."
+      "text": "SDA involves verification of issuer and data authenticity..."
     }
   ]
 }

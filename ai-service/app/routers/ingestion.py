@@ -1,9 +1,11 @@
 from fastapi import APIRouter, HTTPException
 
 from app.config import get_settings
-from app.models.ingestion_models import ChunkPreview, IngestPreviewResponse, IngestRequest
+from app.models.ingestion_models import ChunkPreview, IngestPreviewResponse, IngestRequest, IngestResponse
 from app.services.chunker import build_chunks
+from app.services.embeddings import get_embedding_service
 from app.services.pdf_extractor import extract_pdf_pages
+from app.services.qdrant_service import get_qdrant_service
 from app.services.text_cleaner import clean_text
 
 router = APIRouter(prefix="/ingest", tags=["ingestion"])
@@ -44,4 +46,51 @@ def preview_ingestion(request: IngestRequest) -> IngestPreviewResponse:
         pagesExtracted=len(pages),
         chunksCreated=len(chunks),
         sampleChunks=[ChunkPreview(**chunk) for chunk in chunks[:_SAMPLE_CHUNK_COUNT]],
+    )
+
+
+@router.post("", response_model=IngestResponse)
+def ingest(request: IngestRequest) -> IngestResponse:
+    """Extract, clean, chunk, embed, and store a PDF in Qdrant."""
+    settings = get_settings()
+
+    try:
+        pages = extract_pdf_pages(request.filePath)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    cleaned_pages = [{"page": page["page"], "text": clean_text(page["text"])} for page in pages]
+
+    chunks = build_chunks(
+        pages=cleaned_pages,
+        document_id=request.documentId,
+        document_title=request.documentTitle,
+        book=request.book,
+        version=request.version,
+        chunk_size=settings.chunk_size,
+        chunk_overlap=settings.chunk_overlap,
+    )
+
+    if not chunks:
+        return IngestResponse(
+            documentId=request.documentId,
+            status="NO_CHUNKS",
+            chunkCount=0,
+            message="No chunks were created from the PDF.",
+        )
+
+    embedding_service = get_embedding_service()
+    chunk_texts = [chunk["text"] for chunk in chunks]
+    embeddings = embedding_service.embed_batch(chunk_texts)
+
+    qdrant_service = get_qdrant_service()
+    upserted_count = qdrant_service.upsert_chunks(chunks, embeddings)
+
+    return IngestResponse(
+        documentId=request.documentId,
+        status="INGESTED",
+        chunkCount=upserted_count,
+        message=f"Successfully ingested {upserted_count} chunks from {len(pages)} pages.",
     )
