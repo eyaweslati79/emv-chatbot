@@ -30,9 +30,14 @@ public class ChatService {
                 .createdAt(Instant.now())
                 .build());
 
-        // Call AI (mocked for Sprint 01)
+        // Build conversation history from previous messages (for multi-turn context)
+        var conversationHistory = messageService.getMessages(conv.getId()).stream()
+                .map(m -> new AiServiceClient.ConversationTurn(m.getRole(), m.getContent()))
+                .toList();
+
+        // Call AI with conversation history
         AiServiceClient.AiResponse aiResponse =
-                aiServiceClient.ask(req.getQuestion(), req.getBookFilter());
+                aiServiceClient.ask(req.getQuestion(), req.getBookFilter(), conversationHistory);
 
         // Persist the assistant message
         Message assistantMsg = messageService.save(Message.builder()

@@ -12,7 +12,7 @@ import java.util.List;
  * Sprint 02: replace with RagAiServiceClient (HTTP call to FastAPI) — no caller changes needed.
  */
 @Service
-@Primary
+// @Primary — replaced by RagAiServiceClient in Sprint 02
 public class MockAiServiceClient implements AiServiceClient {
 
     @Override
