@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { DocumentDto, UploadDocumentRequest } from '../models/document.model';
+import { DocumentDto } from '../models/document.model';
 
 @Injectable({
   providedIn: 'root'
@@ -12,20 +12,26 @@ export class DocumentService {
 
   constructor(private http: HttpClient) {}
 
-  getDocuments(technology?: string, book?: string): Observable<DocumentDto[]> {
-    let params = new HttpParams();
-    if (technology) params = params.set('technology', technology);
-    if (book) params = params.set('book', book);
-
-    return this.http.get<DocumentDto[]>(this.apiUrl, { params });
+  /** Documents the signed-in user uploaded (all of them, for an admin). */
+  getMyDocuments(): Observable<DocumentDto[]> {
+    return this.http.get<DocumentDto[]>(`${this.apiUrl}/my`);
   }
 
   getDocument(id: string): Observable<DocumentDto> {
     return this.http.get<DocumentDto>(`${this.apiUrl}/${id}`);
   }
 
-  uploadDocument(req: UploadDocumentRequest): Observable<DocumentDto> {
-    return this.http.post<DocumentDto>(`${this.apiUrl}/upload`, req);
+  /**
+   * Uploads a PDF. Sent as multipart/form-data — the Content-Type header is
+   * deliberately not set so the browser adds the multipart boundary itself.
+   */
+  uploadDocument(file: File, title?: string): Observable<DocumentDto> {
+    const form = new FormData();
+    form.append('file', file);
+    if (title) {
+      form.append('title', title);
+    }
+    return this.http.post<DocumentDto>(`${this.apiUrl}/upload`, form);
   }
 
   indexDocument(id: string): Observable<DocumentDto> {

@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routers import health, ingestion, search, answer
+from app.routers import health, ingestion, search, answer, documents
 
 settings = get_settings()
 
@@ -24,3 +24,4 @@ app.include_router(health.router)
 app.include_router(ingestion.router)
 app.include_router(search.router)
 app.include_router(answer.router)
+app.include_router(documents.router)

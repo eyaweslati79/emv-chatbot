@@ -9,7 +9,7 @@ import lombok.*;
 public class Citation {
     private String documentId;
     private String documentTitle;
-    private String book;
+    private String originalFileName;
     private String section;
     private Integer page;
     private String excerpt;

@@ -13,26 +13,26 @@ import { AuthService } from '../../../core/services/auth.service';
       <div class="auth-card">
         <div class="auth-header">
           <div class="logo">⚡ EMV Chatbot</div>
-          <h2>Connexion</h2>
-          <p>Accédez à l'assistant documentaire EMV</p>
+          <h2>Sign in</h2>
+          <p>Access the EMV documentation assistant</p>
         </div>
 
         <form (ngSubmit)="onSubmit()" #loginForm="ngForm">
           <div class="form-group">
-            <label for="email">Adresse e-mail</label>
+            <label for="email">Email address</label>
             <input
               type="email"
               id="email"
               name="email"
               [(ngModel)]="email"
               required
-              placeholder="ex: dev@example.com"
+              placeholder="e.g. dev@example.com"
               class="form-control"
             />
           </div>
 
           <div class="form-group">
-            <label for="password">Mot de passe</label>
+            <label for="password">Password</label>
             <input
               type="password"
               id="password"
@@ -49,12 +49,12 @@ import { AuthService } from '../../../core/services/auth.service';
           </div>
 
           <button type="submit" [disabled]="loading" class="btn btn-submit">
-            {{ loading ? 'Connexion en cours...' : 'Se connecter' }}
+            {{ loading ? 'Signing in...' : 'Sign in' }}
           </button>
         </form>
 
         <div class="auth-footer">
-          Vous n'avez pas de compte ? <a routerLink="/register">S'inscrire</a>
+          Don't have an account? <a routerLink="/register">Sign up</a>
         </div>
       </div>
     </div>
@@ -200,7 +200,7 @@ export class LoginComponent {
       },
       error: (err) => {
         this.loading = false;
-        this.errorMessage = err.error?.message || 'Email ou mot de passe incorrect';
+        this.errorMessage = err.error?.message || 'Incorrect email or password';
       }
     });
   }

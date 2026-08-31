@@ -63,8 +63,9 @@ User Question → Spring Boot ChatController
 - **Chat Component** — displays messages + citations side-by-side
 - **Citations Rendering:**
   - Document title & book
-  - Section & page number
-  - Relevance score (% match)
+  - Section & **PDF page** number (physical page in the PDF file, not the
+    printed EMV page number, which differs by ~12 pages due to front matter)
+  - Similarity score (cosine similarity from Qdrant, as a %)
   - Excerpt blockquote
 - **Message Model** — `citations: Citation[]` fully typed
 - **Responsive UI** — dark theme, emoji avatars, typing indicator
@@ -115,8 +116,11 @@ User Question → Spring Boot ChatController
 
 ### 1. Start Services
 
+> **MongoDB runs natively** (Windows service on port 27017), not in Docker —
+> `docker-compose.yml` only starts Qdrant. See the note in that file.
+
 ```bash
-# Terminal 1: MongoDB + Qdrant
+# Terminal 1: Qdrant (MongoDB already runs as a native service)
 docker compose up -d
 
 # Terminal 2: FastAPI AI Service
@@ -201,7 +205,7 @@ When ready, the deployment sprint will cover:
 
 ## Testing Checklist (Pre-Deployment)
 
-- [ ] Start all services: `docker compose up`, `uvicorn`, `mvn spring-boot:run`, `ng serve`
+- [ ] Start all services: `docker compose up` (Qdrant), `uvicorn`, `mvn spring-boot:run`, `ng serve` (MongoDB runs natively)
 - [ ] FastAPI `/health` returns `{"status":"UP"}`
 - [ ] Ingest a PDF: `/ingest` returns 2xx + chunk count
 - [ ] Search returns results with scores

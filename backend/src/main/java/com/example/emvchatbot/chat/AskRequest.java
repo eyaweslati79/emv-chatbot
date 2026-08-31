@@ -12,6 +12,7 @@ public class AskRequest {
     @NotBlank(message = "question is required")
     private String question;
 
-    /** Optional: "Book 2", "Book 3", or null for all books */
-    private String bookFilter;
+    /** The uploaded document the question is about. Answers come only from it. */
+    @NotBlank(message = "documentId is required")
+    private String documentId;
 }

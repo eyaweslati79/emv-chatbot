@@ -1,11 +1,13 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ChatService } from '../../core/services/chat.service';
 import { ConversationService } from '../../core/services/conversation.service';
+import { DocumentService } from '../../core/services/document.service';
 import { FeedbackService } from '../../core/services/feedback.service';
 import { Message } from '../../core/models/message.model';
+import { DocumentDto } from '../../core/models/document.model';
 import { FeedbackCategory } from '../../core/models/feedback.model';
 
 @Component({
@@ -14,39 +16,61 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
   imports: [CommonModule, FormsModule],
   template: `
     <div class="chat-container">
-      <!-- Book Filter Header -->
-      <div class="chat-header">
-        <div class="filter-group">
-          <label>Filtre Manuel EMV :</label>
-          <div class="pill-options">
-            <button
-              class="pill-btn"
-              [class.active]="selectedBook === ''"
-              (click)="selectedBook = ''">
-              Tous les livres
-            </button>
-            <button
-              class="pill-btn"
-              [class.active]="selectedBook === 'Book 2'"
-              (click)="selectedBook = 'Book 2'">
-              EMV Book 2 (Sécurité)
-            </button>
-            <button
-              class="pill-btn"
-              [class.active]="selectedBook === 'Book 3'"
-              (click)="selectedBook = 'Book 3'">
-              EMV Book 3 (Spécifications)
-            </button>
+      <!-- Document bar: upload / pick the document questions are answered from -->
+      <div class="doc-bar">
+        <div class="doc-current" *ngIf="selectedDoc() as doc; else noDoc">
+          <span class="doc-icon">📄</span>
+          <div class="doc-meta">
+            <div class="doc-name">{{ doc.title }}</div>
+            <div class="doc-sub">
+              <span class="status-pill" [ngClass]="'s-' + doc.status.toLowerCase()">{{ doc.status }}</span>
+              <span *ngIf="doc.chunkCount">{{ doc.chunkCount }} chunks</span>
+              <span *ngIf="doc.originalFileName">{{ doc.originalFileName }}</span>
+            </div>
           </div>
+          <button class="link-btn" (click)="clearSelection()">Change document</button>
+        </div>
+
+        <ng-template #noDoc>
+          <div class="doc-empty">
+            <span class="doc-icon">📄</span>
+            <span>Upload a technical PDF document to start.</span>
+          </div>
+        </ng-template>
+
+        <div class="doc-actions">
+          <label class="upload-btn" [class.disabled]="uploading()">
+            <input type="file" accept="application/pdf,.pdf" (change)="onFileSelected($event)" hidden />
+            {{ uploading() ? 'Uploading…' : '⬆ Upload PDF' }}
+          </label>
+          <select
+            *ngIf="documents().length > 0"
+            class="doc-select"
+            [ngModel]="selectedDocId()"
+            (ngModelChange)="selectDocument($event)">
+            <option value="">Select a document…</option>
+            <option *ngFor="let d of documents()" [value]="d.id">
+              {{ d.title }} ({{ d.status }})
+            </option>
+          </select>
         </div>
       </div>
 
-      <!-- Messages Stream -->
+      <!-- Status banner -->
+      <div class="banner" *ngIf="statusMessage()" [ngClass]="statusKind()">
+        <span>{{ statusMessage() }}</span>
+        <button class="banner-close" (click)="statusMessage.set('')">✕</button>
+      </div>
+
+      <!-- Messages -->
       <div class="messages-area">
         <div *ngIf="messages().length === 0" class="welcome-banner">
           <div class="banner-icon">🤖</div>
-          <h3>Posez une question technique EMV</h3>
-          <p>Exemple: "Qu'est-ce que la Static Data Authentication (SDA) ?" ou "Comment fonctionne l'AC ?"</p>
+          <h3>Ask a question about your document</h3>
+          <p>
+            Answers are copied word for word from the PDF you uploaded, with the
+            page and section they came from.
+          </p>
         </div>
 
         <div *ngFor="let msg of messages()" class="message-row" [class.user-row]="msg.role === 'USER'">
@@ -55,41 +79,41 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
           </div>
 
           <div class="message-bubble" [class.bot-bubble]="msg.role === 'ASSISTANT'">
-            <div class="sender-name">{{ msg.role === 'USER' ? 'Vous' : 'EMV AI Assistant' }}</div>
+            <div class="sender-name">{{ msg.role === 'USER' ? 'You' : 'EMV AI Assistant' }}</div>
             <div class="message-content">{{ msg.content }}</div>
 
-            <!-- Citations -->
+            <!-- Source cards -->
             <div *ngIf="msg.citations && msg.citations.length > 0" class="citations-container">
-              <div class="citations-header">📚 Sources citées (EMV Doc)</div>
+              <div class="citations-header">📚 Sources</div>
               <div *ngFor="let cite of msg.citations" class="citation-card">
                 <div class="citation-title">{{ cite.documentTitle }}</div>
                 <div class="citation-meta">
-                  <span class="badge">{{ cite.book }}</span>
-                  <span>Section: {{ cite.section }}</span>
-                  <span>Page: {{ cite.page }}</span>
-                  <span class="score">Pertinence: {{ (cite.score * 100).toFixed(0) }}%</span>
+                  <span class="badge" *ngIf="cite.originalFileName">{{ cite.originalFileName }}</span>
+                  <span *ngIf="cite.section">Section: {{ cite.section }}</span>
+                  <span>PDF Page: {{ cite.page }}</span>
+                  <span class="score">Similarity score: {{ clampScorePercent(cite.score) }}%</span>
                 </div>
                 <blockquote class="citation-excerpt">"{{ cite.excerpt }}"</blockquote>
               </div>
             </div>
 
-            <!-- Feedback Buttons (Assistant messages only) -->
+            <!-- Feedback -->
             <div *ngIf="msg.role === 'ASSISTANT'" class="feedback-actions">
               <button
                 class="feedback-btn"
                 [class.active]="feedbackMap[msg.id] && feedbackMap[msg.id].liked === true"
                 (click)="openFeedbackModal(msg.id, true)">
-                👍 Utile
+                👍 Helpful
               </button>
               <button
                 class="feedback-btn"
                 [class.active]="feedbackMap[msg.id] && feedbackMap[msg.id].liked === false"
                 (click)="openFeedbackModal(msg.id, false)">
-                👎 Incomplet / Incorrect
+                👎 Incomplete / Incorrect
               </button>
 
               <span *ngIf="feedbackMap[msg.id]" class="feedback-status">
-                ✓ Feedback enregistré ({{ feedbackMap[msg.id].category || 'Merci' }})
+                ✓ Feedback saved ({{ feedbackMap[msg.id].category || 'Thanks' }})
               </span>
             </div>
           </div>
@@ -103,52 +127,55 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
         </div>
       </div>
 
-      <!-- Input Bar -->
+      <!-- Input -->
       <div class="input-bar">
         <input
           type="text"
           [(ngModel)]="questionText"
           (keyup.enter)="sendQuestion()"
-          placeholder="Posez votre question sur la norme EMV (ex: SDA, DDA, CDA, ARQC)..."
+          [placeholder]="inputPlaceholder()"
           class="chat-input"
-          [disabled]="sending"
+          [disabled]="!canAsk()"
         />
-        <button class="btn-send" (click)="sendQuestion()" [disabled]="sending || !questionText.trim()">
-          Envoyer ➔
+        <button class="btn-send" (click)="sendQuestion()" [disabled]="!canAsk() || !questionText.trim()">
+          Send ➔
         </button>
       </div>
+      <div class="input-hint" *ngIf="!canAsk()">
+        Please upload a document before asking a question.
+      </div>
 
-      <!-- Feedback Modal -->
+      <!-- Feedback modal -->
       <div *ngIf="modalMsgId" class="modal-backdrop">
         <div class="modal-card">
-          <h3>Formulaire de retour d'expérience</h3>
-          <p>Aidez-nous à améliorer la précision des réponses RAG.</p>
+          <h3>Feedback form</h3>
+          <p>Help us improve the accuracy of RAG answers.</p>
 
           <div class="form-group">
-            <label>Catégorie de retour :</label>
+            <label>Feedback category:</label>
             <select [(ngModel)]="modalCategory" class="modal-select">
-              <option value="USEFUL">Réponse Utile</option>
-              <option value="INCORRECT">Information Incorrecte</option>
-              <option value="INCOMPLETE">Réponse Incomplète</option>
-              <option value="MISSING_SOURCE">Source Manquante</option>
-              <option value="WRONG_SOURCE">Mauvaise Source</option>
-              <option value="OTHER">Autre</option>
+              <option value="USEFUL">Helpful answer</option>
+              <option value="INCORRECT">Incorrect information</option>
+              <option value="INCOMPLETE">Incomplete answer</option>
+              <option value="MISSING_SOURCE">Missing source</option>
+              <option value="WRONG_SOURCE">Wrong source</option>
+              <option value="OTHER">Other</option>
             </select>
           </div>
 
           <div class="form-group">
-            <label>Commentaire optionnel :</label>
+            <label>Optional comment:</label>
             <textarea
               [(ngModel)]="modalComment"
               rows="3"
-              placeholder="Précisez votre remarque..."
+              placeholder="Add any details..."
               class="modal-textarea">
             </textarea>
           </div>
 
           <div class="modal-actions">
-            <button class="btn btn-secondary" (click)="closeFeedbackModal()">Annuler</button>
-            <button class="btn btn-primary" (click)="submitFeedback()">Envoyer le retour</button>
+            <button class="btn btn-secondary" (click)="closeFeedbackModal()">Cancel</button>
+            <button class="btn btn-primary" (click)="submitFeedback()">Send feedback</button>
           </div>
         </div>
       </div>
@@ -165,329 +192,337 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
       overflow: hidden;
     }
 
-    .chat-header {
-      padding: 1rem 1.5rem;
+    /* ---------- Document bar ---------- */
+    .doc-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      padding: 0.85rem 1.5rem;
       background: #1e293b;
       border-bottom: 1px solid #334155;
     }
 
-    .filter-group {
+    .doc-current, .doc-empty {
       display: flex;
       align-items: center;
-      gap: 1rem;
+      gap: 0.75rem;
+      min-width: 0;
     }
 
-    .filter-group label {
-      font-size: 0.85rem;
-      color: #94a3b8;
-      font-weight: 500;
-    }
+    .doc-empty { color: #94a3b8; font-size: 0.9rem; }
+    .doc-icon { font-size: 1.25rem; }
+    .doc-meta { min-width: 0; }
+    .doc-name { font-weight: 600; color: #f8fafc; font-size: 0.95rem; }
 
-    .pill-options {
+    .doc-sub {
       display: flex;
-      gap: 0.5rem;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      font-size: 0.75rem;
+      color: #94a3b8;
+      margin-top: 0.15rem;
     }
 
-    .pill-btn {
-      background: #0f172a;
-      border: 1px solid #334155;
-      color: #cbd5e1;
-      padding: 0.35rem 0.85rem;
+    .status-pill {
+      padding: 0.1rem 0.5rem;
       border-radius: 9999px;
-      font-size: 0.8rem;
-      cursor: pointer;
-      transition: all 0.2s;
+      font-weight: 700;
+      font-size: 0.7rem;
     }
 
-    .pill-btn.active {
+    .s-indexed { background: #166534; color: #86efac; }
+    .s-uploaded { background: #78350f; color: #fcd34d; }
+    .s-processing { background: #1e3a8a; color: #93c5fd; }
+    .s-failed { background: #991b1b; color: #fca5a5; }
+
+    .doc-actions { display: flex; align-items: center; gap: 0.5rem; }
+
+    .upload-btn {
       background: #38bdf8;
       color: #0f172a;
       font-weight: 700;
-      border-color: #38bdf8;
+      font-size: 0.8rem;
+      padding: 0.45rem 0.9rem;
+      border-radius: 0.375rem;
+      cursor: pointer;
+      white-space: nowrap;
     }
 
+    .upload-btn.disabled { opacity: 0.6; pointer-events: none; }
+
+    .doc-select {
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+      padding: 0.4rem 0.6rem;
+      border-radius: 0.375rem;
+      font-size: 0.8rem;
+      max-width: 240px;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: #38bdf8;
+      font-size: 0.8rem;
+      cursor: pointer;
+      text-decoration: underline;
+      white-space: nowrap;
+    }
+
+    /* ---------- Banner ---------- */
+    .banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.6rem 1.5rem;
+      font-size: 0.85rem;
+    }
+
+    .banner.info { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+    .banner.success { background: rgba(74, 222, 128, 0.15); color: #86efac; }
+    .banner.error { background: rgba(248, 113, 113, 0.15); color: #fca5a5; }
+
+    .banner-close { background: none; border: none; color: inherit; cursor: pointer; }
+
+    /* ---------- Messages ---------- */
     .messages-area {
       flex: 1;
       overflow-y: auto;
       padding: 1.5rem;
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
+      gap: 1.25rem;
     }
 
-    .welcome-banner {
-      text-align: center;
-      margin: auto;
-      padding: 2.5rem;
-      background: rgba(30, 41, 59, 0.5);
-      border-radius: 1rem;
-      border: 1px dashed #334155;
-      max-width: 500px;
-    }
+    .welcome-banner { margin: auto; text-align: center; color: #94a3b8; max-width: 460px; }
+    .banner-icon { font-size: 2.5rem; }
+    .welcome-banner h3 { color: #f8fafc; margin: 0.75rem 0 0.35rem; }
+    .welcome-banner p { font-size: 0.9rem; margin: 0; }
 
-    .banner-icon {
-      font-size: 3rem;
-      margin-bottom: 1rem;
-    }
-
-    .message-row {
-      display: flex;
-      gap: 1rem;
-      max-width: 85%;
-    }
-
-    .message-row.user-row {
-      margin-left: auto;
-      flex-direction: row-reverse;
-    }
+    .message-row { display: flex; gap: 0.75rem; align-items: flex-start; }
+    .user-row { flex-direction: row-reverse; }
 
     .avatar {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: #334155;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      width: 2rem;
+      height: 2rem;
       flex-shrink: 0;
+      border-radius: 9999px;
+      background: #6366f1;
+      display: grid;
+      place-items: center;
     }
 
-    .bot-avatar {
-      background: linear-gradient(135deg, #0284c7, #6366f1);
-    }
+    .bot-avatar { background: #0ea5e9; }
 
     .message-bubble {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 0.75rem;
-      padding: 1rem 1.25rem;
-      color: #e2e8f0;
-    }
-
-    .user-row .message-bubble {
-      background: linear-gradient(135deg, #2563eb, #4f46e5);
+      background: #4f46e5;
       color: white;
-      border: none;
+      padding: 0.85rem 1rem;
+      border-radius: 0.75rem;
+      max-width: 78%;
     }
 
-    .sender-name {
-      font-size: 0.75rem;
-      color: #94a3b8;
-      margin-bottom: 0.35rem;
-      font-weight: 600;
-    }
+    .bot-bubble { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
 
-    .message-content {
-      font-size: 0.95rem;
-      line-height: 1.5;
-      white-space: pre-wrap;
-    }
+    .sender-name { font-size: 0.7rem; opacity: 0.7; margin-bottom: 0.25rem; font-weight: 600; }
+    .message-content { white-space: pre-wrap; word-wrap: break-word; font-size: 0.92rem; line-height: 1.55; }
 
-    .citations-container {
-      margin-top: 1rem;
-      padding-top: 0.75rem;
-      border-top: 1px solid #334155;
-    }
+    /* ---------- Citations ---------- */
+    .citations-container { margin-top: 0.85rem; border-top: 1px solid #334155; padding-top: 0.75rem; }
 
-    .citations-header {
-      font-size: 0.8rem;
-      font-weight: 700;
-      color: #38bdf8;
-      margin-bottom: 0.5rem;
-    }
+    .citations-header { font-size: 0.75rem; color: #38bdf8; font-weight: 700; margin-bottom: 0.5rem; }
 
     .citation-card {
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 0.5rem;
-      padding: 0.75rem;
+      padding: 0.7rem 0.85rem;
       margin-bottom: 0.5rem;
     }
 
-    .citation-title {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: #f1f5f9;
-    }
+    .citation-title { font-size: 0.85rem; font-weight: 600; color: #f8fafc; }
 
     .citation-meta {
       display: flex;
       gap: 0.75rem;
-      font-size: 0.75rem;
+      flex-wrap: wrap;
+      font-size: 0.7rem;
       color: #94a3b8;
-      margin: 0.35rem 0;
+      margin-top: 0.3rem;
     }
+
+    .badge { background: #334155; color: #cbd5e1; padding: 0.1rem 0.45rem; border-radius: 0.25rem; }
+    .score { color: #4ade80; font-weight: 600; }
 
     .citation-excerpt {
-      font-style: italic;
-      font-size: 0.8rem;
-      color: #cbd5e1;
-      margin: 0.35rem 0 0 0;
+      margin: 0.5rem 0 0;
+      padding-left: 0.6rem;
       border-left: 2px solid #38bdf8;
-      padding-left: 0.5rem;
+      font-size: 0.78rem;
+      color: #cbd5e1;
+      font-style: italic;
     }
 
-    .feedback-actions {
-      margin-top: 0.75rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
+    /* ---------- Feedback ---------- */
+    .feedback-actions { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.75rem; flex-wrap: wrap; }
 
     .feedback-btn {
       background: #0f172a;
       border: 1px solid #334155;
       color: #94a3b8;
+      font-size: 0.72rem;
       padding: 0.25rem 0.6rem;
       border-radius: 0.375rem;
-      font-size: 0.75rem;
       cursor: pointer;
     }
 
-    .feedback-btn.active {
-      background: #0284c7;
-      color: white;
-      border-color: #0284c7;
-    }
+    .feedback-btn.active { border-color: #38bdf8; color: #38bdf8; }
+    .feedback-status { font-size: 0.72rem; color: #4ade80; }
 
-    .feedback-status {
-      font-size: 0.75rem;
-      color: #4ade80;
-    }
-
-    .typing-bubble {
-      display: flex;
-      gap: 0.35rem;
-      align-items: center;
-      padding: 1rem;
-    }
+    /* ---------- Typing ---------- */
+    .typing-bubble { display: flex; gap: 0.25rem; padding: 1rem; }
 
     .dot {
-      width: 8px;
-      height: 8px;
-      background: #94a3b8;
-      border-radius: 50%;
-      animation: blink 1.4s infinite ease-in-out both;
+      width: 0.45rem;
+      height: 0.45rem;
+      background: #38bdf8;
+      border-radius: 9999px;
+      animation: bounce 1.3s infinite;
     }
 
-    @keyframes blink {
-      0%, 80%, 100% { opacity: 0.3; }
-      40% { opacity: 1; }
+    .dot:nth-child(2) { animation-delay: 0.15s; }
+    .dot:nth-child(3) { animation-delay: 0.3s; }
+
+    @keyframes bounce {
+      0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+      30% { transform: translateY(-0.3rem); opacity: 1; }
     }
 
+    /* ---------- Input ---------- */
     .input-bar {
+      display: flex;
+      gap: 0.75rem;
       padding: 1rem 1.5rem;
       background: #1e293b;
       border-top: 1px solid #334155;
-      display: flex;
-      gap: 0.75rem;
     }
 
     .chat-input {
       flex: 1;
       background: #0f172a;
       border: 1px solid #334155;
-      border-radius: 0.5rem;
-      padding: 0.75rem 1rem;
       color: white;
-      font-size: 0.95rem;
+      padding: 0.75rem 1rem;
+      border-radius: 0.5rem;
+      font-size: 0.9rem;
+      outline: none;
     }
 
-    .chat-input:focus {
-      outline: none;
-      border-color: #38bdf8;
-    }
+    .chat-input:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .btn-send {
       background: linear-gradient(135deg, #3b82f6, #6366f1);
       color: white;
       border: none;
+      padding: 0.75rem 1.35rem;
       border-radius: 0.5rem;
-      padding: 0 1.25rem;
       font-weight: 600;
       cursor: pointer;
     }
 
+    .btn-send:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .input-hint {
+      padding: 0 1.5rem 0.85rem;
+      background: #1e293b;
+      color: #fcd34d;
+      font-size: 0.78rem;
+    }
+
+    /* ---------- Modal ---------- */
     .modal-backdrop {
       position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(4px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.8);
+      display: grid;
+      place-items: center;
       z-index: 100;
+      padding: 1rem;
     }
 
     .modal-card {
       background: #1e293b;
       border: 1px solid #334155;
-      border-radius: 1rem;
-      padding: 2rem;
-      width: 90%;
-      max-width: 440px;
-      color: white;
+      border-radius: 0.75rem;
+      padding: 1.5rem;
+      width: 100%;
+      max-width: 460px;
     }
+
+    .modal-card h3 { margin: 0; color: #f8fafc; }
+    .modal-card > p { color: #94a3b8; font-size: 0.85rem; margin: 0.35rem 0 1.25rem; }
+
+    .form-group { margin-bottom: 1rem; }
+    .form-group label { display: block; font-size: 0.8rem; color: #cbd5e1; margin-bottom: 0.35rem; }
 
     .modal-select, .modal-textarea {
       width: 100%;
       background: #0f172a;
       border: 1px solid #334155;
-      border-radius: 0.5rem;
+      color: white;
       padding: 0.6rem;
-      color: white;
-      margin-top: 0.35rem;
+      border-radius: 0.375rem;
       box-sizing: border-box;
+      font-size: 0.85rem;
     }
 
-    .modal-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.75rem;
-      margin-top: 1.5rem;
-    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; }
 
-    .btn-secondary {
-      background: #334155;
-      border: none;
-      color: white;
-      padding: 0.5rem 1rem;
-      border-radius: 0.375rem;
-      cursor: pointer;
-    }
-
-    .btn-primary {
-      background: #3b82f6;
-      border: none;
-      color: white;
-      padding: 0.5rem 1rem;
-      border-radius: 0.375rem;
-      cursor: pointer;
-    }
+    .btn { padding: 0.5rem 1rem; border-radius: 0.375rem; border: none; cursor: pointer; font-weight: 600; }
+    .btn-secondary { background: #334155; color: white; }
+    .btn-primary { background: linear-gradient(135deg, #3b82f6, #6366f1); color: white; }
   `]
 })
 export class ChatComponent implements OnInit {
   messages = signal<Message[]>([]);
+  documents = signal<DocumentDto[]>([]);
+  selectedDocId = signal<string>('');
+  uploading = signal(false);
+  statusMessage = signal('');
+  statusKind = signal<'info' | 'success' | 'error'>('info');
+
   questionText = '';
-  selectedBook = '';
   sending = false;
   conversationId: string | null = null;
   feedbackMap: Record<string, { liked: boolean; category?: string }> = {};
 
-  // Modal State
   modalMsgId: string | null = null;
   modalLiked = true;
   modalCategory: FeedbackCategory = 'USEFUL';
   modalComment = '';
 
+  selectedDoc = computed(() =>
+    this.documents().find((d) => d.id === this.selectedDocId()) ?? null
+  );
+
+  /** A question can only be asked against a document that is fully indexed. */
+  canAsk = computed(() => this.selectedDoc()?.status === 'INDEXED' && !this.sending);
+
   constructor(
     private chatService: ChatService,
     private conversationService: ConversationService,
+    private documentService: DocumentService,
     private feedbackService: FeedbackService,
     private route: ActivatedRoute
   ) {}
 
   ngOnInit(): void {
+    this.loadDocuments();
     this.route.queryParams.subscribe((params) => {
       this.conversationId = params['conversationId'] || null;
       if (this.conversationId) {
@@ -498,25 +533,127 @@ export class ChatComponent implements OnInit {
     });
   }
 
+  inputPlaceholder(): string {
+    if (!this.selectedDoc()) return 'Upload a document to start asking questions…';
+    if (this.selectedDoc()!.status !== 'INDEXED') return 'Waiting for indexing to finish…';
+    return 'Ask a question about this document…';
+  }
+
+  loadDocuments(): void {
+    this.documentService.getMyDocuments().subscribe({
+      next: (docs) => {
+        this.documents.set(docs);
+        // Keep the user on a working document: auto-select the most recent
+        // indexed one when nothing is chosen yet.
+        if (!this.selectedDocId()) {
+          const ready = docs.find((d) => d.status === 'INDEXED');
+          if (ready) this.selectedDocId.set(ready.id);
+        }
+      }
+    });
+  }
+
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      this.setStatus('Only PDF files are accepted.', 'error');
+      input.value = '';
+      return;
+    }
+
+    this.uploading.set(true);
+    this.setStatus('Uploading document…', 'info');
+
+    this.documentService.uploadDocument(file).subscribe({
+      next: (doc) => {
+        this.setStatus('Document uploaded. Indexing in progress...', 'info');
+        this.selectedDocId.set(doc.id);
+        this.loadDocuments();
+        this.indexDocument(doc.id);
+        input.value = '';
+      },
+      error: (err) => {
+        this.uploading.set(false);
+        this.setStatus(err.error?.message || 'Upload failed. Please try again.', 'error');
+        input.value = '';
+      }
+    });
+  }
+
+  private indexDocument(id: string): void {
+    this.documentService.indexDocument(id).subscribe({
+      next: (doc) => {
+        this.uploading.set(false);
+        this.documents.update((docs) => docs.map((d) => (d.id === doc.id ? doc : d)));
+        this.setStatus(
+          `Document indexed successfully (${doc.chunkCount ?? 0} chunks). You can now ask questions.`,
+          'success'
+        );
+      },
+      error: (err) => {
+        this.uploading.set(false);
+        this.setStatus(err.error?.message || 'Indexing failed. Please try again.', 'error');
+        this.loadDocuments();
+      }
+    });
+  }
+
+  selectDocument(id: string): void {
+    this.selectedDocId.set(id);
+    const doc = this.selectedDoc();
+    if (doc && doc.status !== 'INDEXED') {
+      this.setStatus(`"${doc.title}" is not indexed yet (${doc.status}).`, 'info');
+    } else {
+      this.statusMessage.set('');
+    }
+  }
+
+  clearSelection(): void {
+    this.selectedDocId.set('');
+    this.statusMessage.set('');
+  }
+
+  private setStatus(message: string, kind: 'info' | 'success' | 'error'): void {
+    this.statusMessage.set(message);
+    this.statusKind.set(kind);
+  }
+
   loadMessages(convId: string): void {
     this.conversationService.getMessages(convId).subscribe({
       next: (msgs) => this.messages.set(msgs)
     });
   }
 
+  // Qdrant returns a cosine similarity score (roughly -1..1, not a true
+  // "distance"), so *100 is a correct percentage of similarity. Clamped
+  // only to avoid a nonsensical negative percentage.
+  clampScorePercent(score: number): number {
+    return Math.round(Math.max(0, Math.min(1, score)) * 100);
+  }
+
   sendQuestion(): void {
-    if (!this.questionText.trim() || this.sending) return;
+    if (!this.questionText.trim() || this.sending || !this.canAsk()) return;
 
     const q = this.questionText.trim();
     this.questionText = '';
     this.sending = true;
 
-    // If no active conversation, create one first
     if (!this.conversationId) {
       this.conversationService.createConversation({ title: q.substring(0, 30) }).subscribe({
         next: (conv) => {
           this.conversationId = conv.id;
           this.executeAsk(q);
+        },
+        // Without this, a failed create (e.g. expired token -> 403) would
+        // leave `sending` true forever: the typing indicator never clears
+        // and sendQuestion()'s guard blocks every later attempt.
+        error: () => {
+          this.sending = false;
+          this.questionText = q;
+          this.setStatus('Could not start a conversation. Please sign in again.', 'error');
         }
       });
     } else {
@@ -525,41 +662,43 @@ export class ChatComponent implements OnInit {
   }
 
   private executeAsk(question: string): void {
-    if (!this.conversationId) return;
+    const documentId = this.selectedDocId();
+    if (!this.conversationId || !documentId) {
+      this.sending = false;
+      return;
+    }
 
-    // Optimistic user message addition
-    const tempUserMsg: Message = {
-      id: Date.now().toString(),
-      conversationId: this.conversationId,
-      role: 'USER',
-      content: question,
-      createdAt: new Date().toISOString()
-    };
-    this.messages.update((prev) => [...prev, tempUserMsg]);
+    this.messages.update((prev) => [
+      ...prev,
+      {
+        id: Date.now().toString(),
+        conversationId: this.conversationId!,
+        role: 'USER',
+        content: question,
+        createdAt: new Date().toISOString()
+      }
+    ]);
 
-    this.chatService
-      .ask({
-        conversationId: this.conversationId,
-        question: question,
-        bookFilter: this.selectedBook || undefined
-      })
-      .subscribe({
-        next: (res) => {
-          this.sending = false;
-          const botMsg: Message = {
+    this.chatService.ask({ conversationId: this.conversationId, question, documentId }).subscribe({
+      next: (res) => {
+        this.sending = false;
+        this.messages.update((prev) => [
+          ...prev,
+          {
             id: res.messageId,
             conversationId: this.conversationId!,
             role: 'ASSISTANT',
             content: res.answer,
             citations: res.citations,
             createdAt: new Date().toISOString()
-          };
-          this.messages.update((prev) => [...prev, botMsg]);
-        },
-        error: () => {
-          this.sending = false;
-        }
-      });
+          }
+        ]);
+      },
+      error: (err) => {
+        this.sending = false;
+        this.setStatus(err.error?.message || 'The assistant could not answer. Please try again.', 'error');
+      }
+    });
   }
 
   openFeedbackModal(msgId: string, liked: boolean): void {
@@ -581,16 +720,14 @@ export class ChatComponent implements OnInit {
       .submitFeedback(msgId, {
         liked: this.modalLiked,
         category: this.modalCategory,
-        comment: this.modalComment
+        comment: this.modalComment || undefined
       })
       .subscribe({
         next: () => {
-          this.feedbackMap[msgId] = {
-            liked: this.modalLiked,
-            category: this.modalCategory
-          };
+          this.feedbackMap[msgId] = { liked: this.modalLiked, category: this.modalCategory };
           this.closeFeedbackModal();
-        }
+        },
+        error: () => this.closeFeedbackModal()
       });
   }
 }

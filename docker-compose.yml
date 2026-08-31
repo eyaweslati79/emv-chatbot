@@ -1,14 +1,9 @@
+# MongoDB is intentionally NOT defined here: a native mongod service already
+# runs on this machine and owns port 27017, which is the instance Spring Boot
+# connects to (mongodb://localhost:27017/emv_chatbot). Adding a MongoDB
+# container here would start a second, unused database and silently split the
+# data across two instances.
 services:
-  mongodb:
-    image: mongo:7
-    container_name: emv-chatbot-mongodb
-    ports:
-      - "27017:27017"
-    volumes:
-      - mongodb_data:/data/db
-    environment:
-      MONGO_INITDB_DATABASE: emv_chatbot
-
   qdrant:
     image: qdrant/qdrant:latest
     container_name: emv-chatbot-qdrant
@@ -18,5 +13,4 @@ services:
       - qdrant_data:/qdrant/storage
 
 volumes:
-  mongodb_data:
   qdrant_data:

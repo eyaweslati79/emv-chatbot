@@ -16,11 +16,11 @@ import java.util.List;
 public class MockAiServiceClient implements AiServiceClient {
 
     @Override
-    public AiResponse ask(String question, String bookFilter) {
+    public AiResponse ask(String question, String documentId) {
         Citation citation = Citation.builder()
-                .documentId("mock-doc-book2")
+                .documentId(documentId)
                 .documentTitle("EMV Book 2 - Security and Key Management")
-                .book("Book 2")
+                .originalFileName("emv-book-2.pdf")
                 .section("5 Static Data Authentication")
                 .page(37)
                 .excerpt("Offline static data authentication is performed by the terminal to verify " +

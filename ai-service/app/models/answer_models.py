@@ -8,14 +8,17 @@ class ConversationTurn(BaseModel):
 
 class AnswerRequest(BaseModel):
     question: str
-    bookFilter: str | None = None
+    # The uploaded document the question is about. Answers never draw on
+    # anything outside it.
+    documentId: str
     topK: int = 5
     conversationHistory: list[ConversationTurn] = []
 
 
 class Citation(BaseModel):
+    documentId: str | None = None
     documentTitle: str
-    book: str
+    originalFileName: str | None = None
     section: str | None = None
     page: int | None = None
     excerpt: str

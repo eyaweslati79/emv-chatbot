@@ -4,7 +4,7 @@ from pydantic import BaseModel
 class IngestRequest(BaseModel):
     documentId: str
     documentTitle: str
-    book: str
+    originalFileName: str | None = None
     version: str | None = None
     filePath: str
 
@@ -19,7 +19,7 @@ class IngestResponse(BaseModel):
 class ChunkPreview(BaseModel):
     documentId: str
     documentTitle: str
-    book: str
+    originalFileName: str | None = None
     version: str | None = None
     page: int
     section: str | None = None

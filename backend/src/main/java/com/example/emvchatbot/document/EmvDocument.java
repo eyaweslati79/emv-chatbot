@@ -18,17 +18,22 @@ public class EmvDocument {
 
     private String title;
 
-    /** e.g. "Book 2", "Book 3" */
-    private String book;
+    /** Name of the PDF as the user uploaded it. */
+    private String originalFileName;
 
-    /** e.g. "contact", "contactless" */
-    private String technology;
+    /** Absolute path of the stored PDF on the server. */
+    private String filePath;
+
+    /** Email of the user who uploaded it; used to scope access. */
+    private String uploadedBy;
 
     private String version;
-    private String fileName;
     private Long fileSizeBytes;
     private DocumentStatus status;
     private Integer chunkCount;
     private Instant uploadedAt;
     private Instant indexedAt;
+
+    /** Set when indexing fails, so the user learns why. */
+    private String errorMessage;
 }

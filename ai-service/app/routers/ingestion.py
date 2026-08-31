@@ -29,13 +29,16 @@ def preview_ingestion(request: IngestRequest) -> IngestPreviewResponse:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    cleaned_pages = [{"page": page["page"], "text": clean_text(page["text"])} for page in pages]
+    cleaned_pages = [
+        {"page": page["page"], "text": clean_text(page["text"]), "large_font_lines": page["large_font_lines"]}
+        for page in pages
+    ]
 
     chunks = build_chunks(
         pages=cleaned_pages,
         document_id=request.documentId,
         document_title=request.documentTitle,
-        book=request.book,
+        original_file_name=request.originalFileName,
         version=request.version,
         chunk_size=settings.chunk_size,
         chunk_overlap=settings.chunk_overlap,
@@ -61,13 +64,16 @@ def ingest(request: IngestRequest) -> IngestResponse:
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-    cleaned_pages = [{"page": page["page"], "text": clean_text(page["text"])} for page in pages]
+    cleaned_pages = [
+        {"page": page["page"], "text": clean_text(page["text"]), "large_font_lines": page["large_font_lines"]}
+        for page in pages
+    ]
 
     chunks = build_chunks(
         pages=cleaned_pages,
         document_id=request.documentId,
         document_title=request.documentTitle,
-        book=request.book,
+        original_file_name=request.originalFileName,
         version=request.version,
         chunk_size=settings.chunk_size,
         chunk_overlap=settings.chunk_overlap,
@@ -86,7 +92,7 @@ def ingest(request: IngestRequest) -> IngestResponse:
     embeddings = embedding_service.embed_batch(chunk_texts)
 
     qdrant_service = get_qdrant_service()
-    upserted_count = qdrant_service.upsert_chunks(chunks, embeddings)
+    upserted_count = qdrant_service.upsert_chunks(chunks, embeddings, source_file=request.filePath)
 
     return IngestResponse(
         documentId=request.documentId,

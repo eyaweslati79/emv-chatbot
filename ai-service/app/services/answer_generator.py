@@ -1,8 +1,21 @@
-import json
+import re
 from typing import TypedDict
 
 from app.config import get_settings
 from app.models.search_models import SearchResultItem
+
+NOT_FOUND_MESSAGE = "The information was not found in the uploaded document."
+
+_ANSWER_HEADER = "Answer from the document:"
+
+_STOPWORDS = {
+    "what", "is", "are", "the", "a", "an", "of", "in", "to", "and", "for",
+    "explain", "difference", "between", "how", "does", "do", "which", "who",
+    "when", "where", "why", "on", "with", "this", "that", "it", "its", "be",
+    "can", "should", "must", "was", "were", "there", "about", "from", "by",
+}
+
+_WHITESPACE = re.compile(r"\s+")
 
 
 class ConversationTurn(TypedDict):
@@ -10,46 +23,49 @@ class ConversationTurn(TypedDict):
     content: str
 
 
-def _build_context(chunks: list[SearchResultItem]) -> str:
-    """Format search results as context for the LLM."""
-    lines = ["Context from documents:\n"]
-    for i, chunk in enumerate(chunks, 1):
-        lines.append(
-            f"[{i}] {chunk.documentTitle} (Book: {chunk.book}, Page: {chunk.page})"
-        )
-        if chunk.section:
-            lines.append(f"    Section: {chunk.section}")
-        lines.append(f"    {chunk.text[:300]}...")
-        lines.append("")
-    return "\n".join(lines)
+def _key_terms(question: str) -> list[str]:
+    words = re.findall(r"[A-Za-z0-9][A-Za-z0-9\-']*", question)
+    return [w for w in words if w.lower() not in _STOPWORDS and len(w) > 1]
 
 
-def _extract_citation_indices(answer: str) -> set[int]:
-    """Extract citation numbers referenced in the answer (e.g., [1], [2])."""
-    indices = set()
-    import re
+def _term_overlap(text: str, terms: list[str]) -> int:
+    low = text.lower()
+    return sum(1 for term in terms if term.lower() in low)
 
-    for match in re.finditer(r"\[(\d+)\]", answer):
-        idx = int(match.group(1))
-        if idx > 0:
-            indices.add(idx)
-    return indices
+
+def _has_substance(text: str) -> bool:
+    """Reject passages that carry no information.
+
+    PDF extraction interleaves running headers and footers ("EMV 4.3 Book 2",
+    "Page 37", a repeated section title) with the body, and a chunk made only
+    of those scores very highly on a question that echoes the section name —
+    it matches the words while answering nothing.
+
+    Length does most of the work, since headings are short. The lowercase
+    check is a minimum count rather than a ratio on purpose: a dense
+    technical sentence can be mostly acronyms and tag values (SDA, ARQC,
+    9F4A) and must still qualify, whereas a stack of headings has almost no
+    lowercase words at all.
+    """
+    words = _WHITESPACE.sub(" ", text).strip().split()
+    if len(words) < 12:
+        return False
+    lowercase_words = sum(1 for w in words if w[:1].islower())
+    return lowercase_words >= 3
 
 
 class AnswerGenerator:
+    """Builds answers by quoting the document, never by writing new prose.
+
+    The service runs in extractive mode by design: the returned answer is
+    the retrieved passages reproduced verbatim, so wording, EMV terminology
+    (SDA, DDA, CDA, APDU, TLV, ARQC, ARPC, SW1/SW2) and tag values (9F4A,
+    9F32, 8F, 90) survive exactly as the PDF spells them. Nothing is
+    paraphrased, summarised, or supplied from general knowledge.
+    """
+
     def __init__(self):
         self.settings = get_settings()
-        self.llm_provider = self.settings.llm_provider
-
-        if self.llm_provider == "openai":
-            try:
-                import openai
-
-                self.openai_client = openai.OpenAI(api_key=self.settings.openai_api_key)
-            except Exception:
-                self.openai_client = None
-        else:
-            self.openai_client = None
 
     def generate_answer(
         self,
@@ -57,81 +73,68 @@ class AnswerGenerator:
         chunks: list[SearchResultItem],
         conversation_history: list[ConversationTurn] | None = None,
     ) -> tuple[str, list[SearchResultItem]]:
-        """Generate an answer grounded in search results.
+        """Return (answer_text, cited_chunks).
 
-        Returns (answer_text, cited_chunks).
+        `conversation_history` is accepted so the caller's contract is
+        unchanged, but it is deliberately unused: an extractive answer must
+        depend only on what the document says, not on the dialogue so far.
+        """
+        relevant = self._select_relevant(question, chunks)
+        if not relevant:
+            return NOT_FOUND_MESSAGE, []
+
+        lines = [_ANSWER_HEADER, ""]
+        if len(relevant) == 1:
+            lines.append(f'"{self._clean(relevant[0].text)}"')
+        else:
+            for i, chunk in enumerate(relevant, 1):
+                lines.append(f"Passage {i}:")
+                lines.append(f'"{self._clean(chunk.text)}"')
+                lines.append("")
+
+        return "\n".join(lines).strip(), relevant
+
+    def _select_relevant(
+        self, question: str, chunks: list[SearchResultItem]
+    ) -> list[SearchResultItem]:
+        """Keep only passages confidently about the question.
+
+        Three gates, all required. The similarity threshold rejects a
+        document that simply has nothing on the topic. The keyword check
+        catches the case where every passage clears the threshold merely by
+        being from the same technical domain — vector similarity alone is
+        happy to return the "closest" chunk even when it answers nothing.
+        The substance check drops header-only fragments, which score highly
+        on a question echoing their section title while saying nothing.
         """
         if not chunks:
-            return "No relevant documents found.", []
+            return []
 
-        context = _build_context(chunks)
+        candidates = [c for c in chunks if c.score >= self.settings.min_score_threshold]
+        if not candidates:
+            return []
 
-        if self.llm_provider == "openai" and self.openai_client:
-            answer = self._generate_with_openai(question, context, conversation_history)
-        else:
-            answer = self._generate_extractive(question, chunks)
+        terms = _key_terms(question)
+        if terms:
+            candidates = [c for c in candidates if _term_overlap(c.text, terms) > 0]
+            if not candidates:
+                return []
 
-        citation_indices = _extract_citation_indices(answer)
-        cited_chunks = [chunks[i - 1] for i in citation_indices if 0 < i <= len(chunks)]
+        with_substance = [c for c in candidates if _has_substance(c.text)]
+        if not with_substance:
+            return []
 
-        return answer, cited_chunks
+        # Passages beyond the top few add noise rather than answer.
+        return with_substance[: self.settings.max_answer_passages]
 
-    def _generate_with_openai(
-        self,
-        question: str,
-        context: str,
-        conversation_history: list[ConversationTurn] | None = None,
-    ) -> str:
-        """Generate answer using OpenAI API."""
-        try:
-            messages = []
+    @staticmethod
+    def _clean(text: str) -> str:
+        """Collapse the layout whitespace that PDF extraction leaves behind.
 
-            if conversation_history:
-                for turn in conversation_history:
-                    messages.append({"role": turn["role"], "content": turn["content"]})
-
-            system_prompt = (
-                "You are an expert on EMV payment card specifications. "
-                "Answer the user's question using ONLY the provided context. "
-                "Cite your sources using [1], [2], etc. for each chunk reference. "
-                "Be precise and technical."
-            )
-
-            messages.append({"role": "user", "content": f"{context}\n\nQuestion: {question}"})
-
-            response = self.openai_client.chat.completions.create(
-                model=self.settings.openai_model,
-                messages=[{"role": "system", "content": system_prompt}] + messages,
-                temperature=0.2,
-                max_tokens=500,
-            )
-            return response.choices[0].message.content
-        except Exception as e:
-            return f"Error generating answer: {str(e)}"
-
-    def _generate_extractive(self, question: str, chunks: list[SearchResultItem]) -> str:
-        """Generate answer by extracting and reformatting the top chunk."""
-        if not chunks:
-            return "No answer found."
-
-        top_chunk = chunks[0]
-        excerpt = top_chunk.text[:400]
-
-        if len(top_chunk.text) > 400:
-            excerpt += "..."
-
-        answer_parts = [
-            f"Based on {top_chunk.documentTitle}:\n\n",
-            excerpt,
-            f"\n\n[1] {top_chunk.documentTitle}",
-        ]
-
-        if top_chunk.section:
-            answer_parts.append(f", Section: {top_chunk.section}")
-
-        answer_parts.append(f", Page {top_chunk.page}")
-
-        return "".join(answer_parts)
+        Only whitespace is touched: every word, acronym, tag and hex value
+        is reproduced exactly as extracted.
+        """
+        return _WHITESPACE.sub(" ", text).strip()
 
 
 _instance: AnswerGenerator | None = None

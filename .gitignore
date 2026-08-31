@@ -32,6 +32,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
+# User-uploaded documents — never commit user content
+uploads/
+backend/uploads/
+*.pdf
+
 # OS
 .DS_Store
 Thumbs.db

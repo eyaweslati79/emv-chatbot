@@ -10,22 +10,22 @@ import { FeedbackDto } from '../../core/models/feedback.model';
   template: `
     <div class="feedback-container">
       <div class="header">
-        <h2>Retours et Évaluation RAG (Admin)</h2>
-        <p>Consultez les feedbacks soumis par les utilisateurs pour évaluer et optimiser le pipeline IA.</p>
+        <h2>RAG Feedback &amp; Evaluation (Admin)</h2>
+        <p>Review the feedback submitted by users to evaluate and tune the AI pipeline.</p>
       </div>
 
       <div class="stats-row">
         <div class="stat-card">
           <div class="stat-value">{{ totalCount() }}</div>
-          <div class="stat-label">Total retours</div>
+          <div class="stat-label">Total feedback</div>
         </div>
         <div class="stat-card stat-positive">
           <div class="stat-value">{{ positiveCount() }}</div>
-          <div class="stat-label">Positifs (Likes 👍)</div>
+          <div class="stat-label">Positive (👍)</div>
         </div>
         <div class="stat-card stat-negative">
           <div class="stat-value">{{ negativeCount() }}</div>
-          <div class="stat-label">Négatifs (Dislikes 👎)</div>
+          <div class="stat-label">Negative (👎)</div>
         </div>
       </div>
 
@@ -33,11 +33,11 @@ import { FeedbackDto } from '../../core/models/feedback.model';
         <table class="feedback-table">
           <thead>
             <tr>
-              <th>Evaluation</th>
-              <th>Catégorie</th>
-              <th>Commentaire</th>
-              <th>ID Message</th>
-              <th>ID Utilisateur</th>
+              <th>Rating</th>
+              <th>Category</th>
+              <th>Comment</th>
+              <th>Message ID</th>
+              <th>User ID</th>
               <th>Date</th>
             </tr>
           </thead>
@@ -45,20 +45,20 @@ import { FeedbackDto } from '../../core/models/feedback.model';
             <tr *ngFor="let fb of feedbacks()">
               <td>
                 <span class="pill" [class.pill-like]="fb.liked" [class.pill-dislike]="!fb.liked">
-                  {{ fb.liked ? '👍 Utile' : '👎 Inexact' }}
+                  {{ fb.liked ? '👍 Helpful' : '👎 Inaccurate' }}
                 </span>
               </td>
               <td>
                 <span class="category-badge">{{ fb.category || 'N/A' }}</span>
               </td>
-              <td class="comment-cell">{{ fb.comment || '(aucun commentaire)' }}</td>
+              <td class="comment-cell">{{ fb.comment || '(no comment)' }}</td>
               <td class="id-cell">{{ fb.messageId }}</td>
               <td class="id-cell">{{ fb.userId }}</td>
               <td class="date-cell">{{ fb.createdAt | date:'short' }}</td>
             </tr>
 
             <tr *ngIf="feedbacks().length === 0">
-              <td colspan="6" class="empty-row">Aucun retour d'expérience enregistré.</td>
+              <td colspan="6" class="empty-row">No feedback recorded yet.</td>
             </tr>
           </tbody>
         </table>

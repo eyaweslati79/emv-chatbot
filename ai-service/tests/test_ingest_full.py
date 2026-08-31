@@ -27,7 +27,7 @@ def test_ingest_full_returns_ingested_status(tmp_path):
         json={
             "documentId": "testdoc",
             "documentTitle": "Test Document",
-            "book": "Test Book",
+            "originalFileName": "test.pdf",
             "version": "1.0",
             "filePath": pdf_path,
         },
@@ -46,7 +46,7 @@ def test_ingest_missing_file_returns_404():
         json={
             "documentId": "testdoc",
             "documentTitle": "Test",
-            "book": "Test",
+            "originalFileName": "missing.pdf",
             "version": "1.0",
             "filePath": "does/not/exist.pdf",
         },

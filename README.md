@@ -1,31 +1,102 @@
 # EMV Chatbot
 
-Intelligent AI-based chatbot for technical documentation access. Helps new
-recruits and developers quickly find answers in EMV technical documentation
-(EMV Book 2 — Security and Key Management, EMV Book 3 — Application
-Specification) instead of manually searching hundreds of pages of PDF.
+Intelligent AI-based chatbot for technical documentation access. A user
+uploads a technical PDF and asks questions about it; the assistant answers by
+quoting the document, never by writing its own explanation.
 
-The target architecture is Retrieval-Augmented Generation (RAG), delivered
+The architecture is Retrieval-Augmented Generation (RAG), delivered
 incrementally across sprints — see [docs/architecture.md](docs/architecture.md).
 
-> Status: Sprint 0 (design) and Sprint 01 (first application version, mocked
-> AI) — see [Sprint roadmap](#sprint-roadmap) below.
+## How the chatbot works
+
+**The chatbot only answers from the document the user uploaded and selected.**
+
+1. **Upload a PDF.** The file is stored on the server and recorded against the
+   user who uploaded it.
+2. **Wait for indexing.** The AI service extracts the text, cleans it, splits
+   it into chunks, embeds them and stores the vectors in Qdrant. The document
+   moves `UPLOADED → PROCESSING → INDEXED`.
+3. **Ask a question.** Questions are disabled until the document is `INDEXED`.
+4. **Receive exact PDF passages.** The answer is the relevant text copied
+   verbatim from the PDF, followed by source cards showing the document, page,
+   section and similarity score.
+
+Two properties are deliberate:
+
+- **Answers are extractive, not generated.** Passages are reproduced word for
+  word, so wording, technical terms, acronyms (SDA, DDA, CDA, APDU, TLV, ARQC,
+  ARPC, SW1, SW2) and tag values (9F4A, 9F32, 8F, 90) are preserved exactly.
+  Nothing is paraphrased, summarised, or drawn from general knowledge.
+- **The assistant refuses rather than guesses.** If no passage in the uploaded
+  document is relevant enough, it replies:
+  `The information was not found in the uploaded document.`
+
+Each user sees and queries only their own uploaded documents; an ADMIN can see
+all of them.
 
 ## Technologies
 
 **Backend**: Spring Boot 3, Spring Security, JWT, MongoDB, REST API
-**Frontend**: Angular, Tailwind CSS, Angular Router, HTTP interceptor, route guards
-**Future AI service** (Sprint 02, not implemented yet): FastAPI, vector database, RAG pipeline
+**Frontend**: Angular (standalone components), Angular Router, HTTP interceptor, route guards
+**AI service**: FastAPI, PyMuPDF, sentence-transformers, Qdrant vector database
 
 ## Monorepo structure
 
 ```
 emv-chatbot/
-  backend/        Spring Boot API
+  backend/        Spring Boot API (auth, conversations, documents, chat, feedback)
   frontend/       Angular application
+  ai-service/     FastAPI RAG service (extraction, chunking, embeddings, search)
   docs/           Requirements, backlog, architecture, API reference
   docker-compose.yml
   README.md
+```
+
+Uploaded PDFs are written to `backend/uploads/` and are **not** committed
+(see `.gitignore`).
+
+## Running the project
+
+MongoDB runs natively on port 27017; `docker-compose.yml` only starts Qdrant.
+
+```bash
+# Terminal 1 — Qdrant
+docker compose up -d
+
+# Terminal 2 — AI service
+cd ai-service
+.venv/Scripts/activate          # Windows (use source .venv/bin/activate on Unix)
+uvicorn app.main:app --port 8000
+
+# Terminal 3 — backend
+cd backend
+mvn spring-boot:run
+
+# Terminal 4 — frontend
+cd frontend
+ng serve
+```
+
+Then open http://localhost:4200, sign in, upload a PDF and ask a question
+about it.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AI_SERVICE_URL` | `http://localhost:8000` | FastAPI service URL used by the backend |
+| `DOCUMENTS_UPLOAD_DIR` | `uploads` | Where uploaded PDFs are stored |
+| `DOCUMENTS_MAX_FILE_SIZE` | `26214400` (25 MB) | Maximum upload size |
+| `MONGO_URI` | `mongodb://localhost:27017/emv_chatbot` | MongoDB connection |
+| `QDRANT_URL` | `http://localhost:6333` | Qdrant connection |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Allowed frontend origin |
+
+## Tests
+
+```bash
+cd ai-service && python -m pytest          # AI service
+cd backend && mvn test                     # Backend
+cd frontend && ng test --watch=false       # Frontend
 ```
 
 ## Documentation
@@ -35,14 +106,11 @@ emv-chatbot/
 - [docs/architecture.md](docs/architecture.md) — architecture and data model
 - [docs/api-endpoints.md](docs/api-endpoints.md) — API reference
 
-## Running the project
-
-See below (this section is completed as of Sprint 01) or [How to run](#how-to-run) further down.
-
 ## Sprint roadmap
 
 - **Sprint 0** — requirements, backlog, architecture docs, monorepo scaffold. Done.
-- **Sprint 01** — auth (JWT), conversations, mocked chatbot, document management
-  (simulated indexing), feedback, Angular UI, unit tests, basic Docker setup. In progress.
-- **Sprint 02** (not started) — real PDF extraction, chunking, embeddings, vector
-  database, FastAPI RAG service, Azure deployment.
+- **Sprint 01** — auth (JWT), conversations, mocked chatbot, document management,
+  feedback, Angular UI, unit tests, basic Docker setup. Done.
+- **Sprint 02** — real PDF extraction, chunking, embeddings, Qdrant vector search,
+  FastAPI RAG service, user-uploaded documents and extractive PDF answers. Done.
+- **Next** — deployment (Azure), monitoring, CI/CD.

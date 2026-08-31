@@ -3,13 +3,16 @@ from pydantic import BaseModel
 
 class SearchRequest(BaseModel):
     question: str
-    bookFilter: str | None = None
+    # Searches are scoped to a single uploaded document: the user asks about
+    # the PDF they uploaded, never across the whole corpus.
+    documentId: str
     topK: int = 5
 
 
 class SearchResultItem(BaseModel):
+    documentId: str
     documentTitle: str
-    book: str
+    originalFileName: str | None = None
     section: str | None = None
     page: int | None = None
     text: str

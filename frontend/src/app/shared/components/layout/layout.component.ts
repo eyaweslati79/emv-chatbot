@@ -24,13 +24,13 @@ import { Conversation } from '../../../core/models/conversation.model';
 
         <div class="sidebar-action">
           <button class="btn btn-primary new-chat-btn" (click)="createNewConversation()">
-            <span>+</span> Nouvelle conversation
+            <span>+</span> New conversation
           </button>
         </div>
 
         <!-- Conversations List -->
         <div class="conversations-section">
-          <div class="section-title">Vos discussions</div>
+          <div class="section-title">Your conversations</div>
           <ul class="conversations-list">
             <li *ngFor="let conv of conversations()"
                 class="conversation-item"
@@ -41,7 +41,7 @@ import { Conversation } from '../../../core/models/conversation.model';
               <button class="delete-btn" (click)="deleteConversation(conv.id, $event)">🗑️</button>
             </li>
             <li *ngIf="conversations().length === 0" class="empty-state">
-              Aucune conversation
+              No conversations yet
             </li>
           </ul>
         </div>
@@ -52,10 +52,10 @@ import { Conversation } from '../../../core/models/conversation.model';
             <span>💬</span> Chat Assistant
           </a>
           <a routerLink="/documents" routerLinkActive="active" class="nav-item">
-            <span>📚</span> Documents EMV
+            <span>📚</span> EMV Documents
           </a>
           <a *ngIf="isAdmin()" routerLink="/admin/feedback" routerLinkActive="active" class="nav-item admin-link">
-            <span>🛡️</span> Retours d'utilisateurs
+            <span>🛡️</span> User Feedback
           </a>
         </div>
 
@@ -66,7 +66,7 @@ import { Conversation } from '../../../core/models/conversation.model';
             <div class="user-name">{{ user()?.firstName }} {{ user()?.lastName }}</div>
             <div class="user-role">{{ user()?.role }}</div>
           </div>
-          <button class="icon-btn logout-btn" (click)="logout()" title="Déconnexion">🚪</button>
+          <button class="icon-btn logout-btn" (click)="logout()" title="Log out">🚪</button>
         </div>
       </aside>
 
@@ -375,7 +375,7 @@ export class LayoutComponent implements OnInit {
   }
 
   createNewConversation(): void {
-    const title = `Discussion ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    const title = `Chat ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
     this.conversationService.createConversation({ title }).subscribe({
       next: (conv) => {
         this.loadConversations();

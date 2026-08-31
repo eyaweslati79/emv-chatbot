@@ -1,100 +1,140 @@
 package com.example.emvchatbot.document;
 
+import com.example.emvchatbot.ai.DocumentIngestionClient;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DocumentService {
 
     private final DocumentRepository documentRepository;
+    private final DocumentStorageService storageService;
+    private final DocumentIngestionClient ingestionClient;
 
-    public List<DocumentDto> listDocuments(String technology, String book) {
-        List<EmvDocument> docs;
-        if (technology != null && book != null) {
-            docs = documentRepository.findByTechnologyAndBook(technology, book);
-        } else if (book != null) {
-            docs = documentRepository.findByBook(book);
-        } else if (technology != null) {
-            docs = documentRepository.findByTechnology(technology);
-        } else {
-            docs = documentRepository.findAll();
-        }
+    /** Documents the caller uploaded; admins see everything. */
+    public List<DocumentDto> listForUser(String userEmail, boolean isAdmin) {
+        List<EmvDocument> docs = isAdmin
+                ? documentRepository.findAllByOrderByUploadedAtDesc()
+                : documentRepository.findByUploadedByOrderByUploadedAtDesc(userEmail);
         return docs.stream().map(this::toDto).collect(Collectors.toList());
     }
 
-    public DocumentDto getDocument(String id) {
-        return toDto(findById(id));
+    public DocumentDto getDocument(String id, String userEmail, boolean isAdmin) {
+        return toDto(findOwned(id, userEmail, isAdmin));
     }
 
-    public DocumentDto upload(UploadDocumentRequest req) {
+    /** Stores the PDF and records it as UPLOADED, ready to be indexed. */
+    public DocumentDto upload(MultipartFile file, String title, String userEmail) {
+        Path stored = storageService.store(file);
+
+        String originalName = file.getOriginalFilename();
         EmvDocument doc = EmvDocument.builder()
-                .title(req.getTitle())
-                .book(req.getBook())
-                .technology(req.getTechnology())
-                .version(req.getVersion())
-                .fileName(req.getFileName())
-                .fileSizeBytes(req.getFileSizeBytes())
+                .title(title != null && !title.isBlank() ? title.trim() : stripExtension(originalName))
+                .originalFileName(originalName)
+                .filePath(stored.toString())
+                .uploadedBy(userEmail)
+                .fileSizeBytes(file.getSize())
                 .status(DocumentStatus.UPLOADED)
                 .uploadedAt(Instant.now())
                 .build();
+
         return toDto(documentRepository.save(doc));
     }
 
-    public DocumentDto index(String id) {
-        EmvDocument doc = findById(id);
-        if (doc.getStatus() == DocumentStatus.PROCESSING || doc.getStatus() == DocumentStatus.INDEXED) {
-            throw new IllegalStateException("Document is already " + doc.getStatus());
+    public DocumentDto index(String id, String userEmail, boolean isAdmin) {
+        EmvDocument doc = findOwned(id, userEmail, isAdmin);
+        if (doc.getStatus() == DocumentStatus.PROCESSING) {
+            throw new IllegalStateException("Document is already being indexed.");
         }
-        doc.setStatus(DocumentStatus.PROCESSING);
-        documentRepository.save(doc);
-
-        // Simulate async indexing (Sprint 01: instant transition)
-        doc.setStatus(DocumentStatus.INDEXED);
-        doc.setChunkCount(42); // mocked chunk count
-        doc.setIndexedAt(Instant.now());
-        return toDto(documentRepository.save(doc));
+        return runIngestion(doc);
     }
 
-    public DocumentDto reindex(String id) {
-        EmvDocument doc = findById(id);
+    public DocumentDto reindex(String id, String userEmail, boolean isAdmin) {
+        EmvDocument doc = findOwned(id, userEmail, isAdmin);
         if (doc.getStatus() != DocumentStatus.INDEXED) {
             throw new IllegalStateException("Document must be INDEXED before reindexing");
         }
+        return runIngestion(doc);
+    }
+
+    public void delete(String id, String userEmail, boolean isAdmin) {
+        EmvDocument doc = findOwned(id, userEmail, isAdmin);
+        ingestionClient.deleteQuietly(doc.getId());
+        storageService.deleteQuietly(doc.getFilePath());
+        documentRepository.delete(doc);
+    }
+
+    /**
+     * Loads a document, refusing when it belongs to someone else.
+     *
+     * <p>The same "not found" error is used for a missing document and for
+     * one owned by another user, so the API does not reveal which ids exist.
+     */
+    public EmvDocument findOwned(String id, String userEmail, boolean isAdmin) {
+        EmvDocument doc = documentRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Document not found: " + id));
+        if (!isAdmin && !userEmail.equals(doc.getUploadedBy())) {
+            throw new IllegalArgumentException("Document not found: " + id);
+        }
+        return doc;
+    }
+
+    /**
+     * Runs the real RAG ingestion and records the chunk count actually
+     * stored in Qdrant. On failure the document is left FAILED rather than
+     * reported as indexed with a count nothing backs.
+     */
+    private DocumentDto runIngestion(EmvDocument doc) {
         doc.setStatus(DocumentStatus.PROCESSING);
+        doc.setErrorMessage(null);
         documentRepository.save(doc);
 
-        doc.setStatus(DocumentStatus.INDEXED);
-        doc.setChunkCount(42);
-        doc.setIndexedAt(Instant.now());
-        return toDto(documentRepository.save(doc));
+        try {
+            int chunkCount = ingestionClient.ingest(
+                    doc.getId(), doc.getTitle(), doc.getOriginalFileName(),
+                    doc.getVersion(), doc.getFilePath());
+            doc.setStatus(DocumentStatus.INDEXED);
+            doc.setChunkCount(chunkCount);
+            doc.setIndexedAt(Instant.now());
+            return toDto(documentRepository.save(doc));
+        } catch (RuntimeException e) {
+            log.error("Indexing failed for {}: {}", doc.getId(), e.getMessage(), e);
+            doc.setStatus(DocumentStatus.FAILED);
+            doc.setErrorMessage(e.getMessage());
+            documentRepository.save(doc);
+            throw new IllegalStateException(
+                    "Indexing failed for '" + doc.getTitle() + "': " + e.getMessage(), e);
+        }
     }
 
-    public void delete(String id) {
-        documentRepository.delete(findById(id));
-    }
-
-    private EmvDocument findById(String id) {
-        return documentRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Document not found: " + id));
+    private static String stripExtension(String fileName) {
+        if (fileName == null || fileName.isBlank()) return "Untitled document";
+        int dot = fileName.lastIndexOf('.');
+        return dot > 0 ? fileName.substring(0, dot) : fileName;
     }
 
     private DocumentDto toDto(EmvDocument d) {
         return DocumentDto.builder()
                 .id(d.getId())
                 .title(d.getTitle())
-                .book(d.getBook())
-                .technology(d.getTechnology())
+                .originalFileName(d.getOriginalFileName())
+                .uploadedBy(d.getUploadedBy())
                 .version(d.getVersion())
-                .fileName(d.getFileName())
                 .fileSizeBytes(d.getFileSizeBytes())
                 .status(d.getStatus())
                 .chunkCount(d.getChunkCount())
                 .uploadedAt(d.getUploadedAt())
                 .indexedAt(d.getIndexedAt())
+                .errorMessage(d.getErrorMessage())
                 .build();
     }
 }

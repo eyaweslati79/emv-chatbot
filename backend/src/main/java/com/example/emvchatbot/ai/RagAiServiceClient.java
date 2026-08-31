@@ -13,7 +13,9 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Sprint 02 real RAG implementation via FastAPI AI Service.
@@ -38,15 +40,15 @@ public class RagAiServiceClient implements AiServiceClient {
     }
 
     @Override
-    public AiResponse ask(String question, String bookFilter) {
-        return ask(question, bookFilter, new ArrayList<>());
+    public AiResponse ask(String question, String documentId) {
+        return ask(question, documentId, new ArrayList<>());
     }
 
     @Override
-    public AiResponse ask(String question, String bookFilter, List<ConversationTurn> conversationHistory) {
+    public AiResponse ask(String question, String documentId, List<ConversationTurn> conversationHistory) {
         try {
             String url = aiServiceUrl + "/answer";
-            String requestBody = buildRequestBody(question, bookFilter, conversationHistory);
+            String requestBody = buildRequestBody(question, documentId, conversationHistory);
 
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
@@ -61,14 +63,14 @@ public class RagAiServiceClient implements AiServiceClient {
         }
     }
 
-    private String buildRequestBody(String question, String bookFilter, List<ConversationTurn> conversationHistory) {
+    private String buildRequestBody(String question, String documentId, List<ConversationTurn> conversationHistory) {
         try {
-            return objectMapper.writeValueAsString(new java.util.HashMap<String, Object>() {{
-                put("question", question);
-                put("bookFilter", bookFilter);
-                put("topK", 5);
-                put("conversationHistory", conversationHistory);
-            }});
+            Map<String, Object> body = new HashMap<>();
+            body.put("question", question);
+            body.put("documentId", documentId);
+            body.put("topK", 5);
+            body.put("conversationHistory", conversationHistory);
+            return objectMapper.writeValueAsString(body);
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to build request body", e);
         }
@@ -84,12 +86,13 @@ public class RagAiServiceClient implements AiServiceClient {
             if (citationsNode.isArray()) {
                 for (JsonNode citNode : citationsNode) {
                     Citation citation = Citation.builder()
-                            .documentTitle(citNode.get("documentTitle").asText())
-                            .book(citNode.get("book").asText())
-                            .section(citNode.get("section").isNull() ? null : citNode.get("section").asText())
-                            .page(citNode.get("page").isNull() ? null : citNode.get("page").asInt())
-                            .excerpt(citNode.get("excerpt").asText())
-                            .score(citNode.get("score").asDouble())
+                            .documentId(text(citNode, "documentId"))
+                            .documentTitle(text(citNode, "documentTitle"))
+                            .originalFileName(text(citNode, "originalFileName"))
+                            .section(text(citNode, "section"))
+                            .page(citNode.path("page").isNull() ? null : citNode.path("page").asInt())
+                            .excerpt(text(citNode, "excerpt"))
+                            .score(citNode.path("score").asDouble())
                             .build();
                     citations.add(citation);
                 }
@@ -102,20 +105,22 @@ public class RagAiServiceClient implements AiServiceClient {
         }
     }
 
-    private AiResponse fallbackResponse(String question) {
-        Citation fallback = Citation.builder()
-                .documentTitle("AI Service Unavailable")
-                .book("N/A")
-                .section("Error")
-                .page(0)
-                .excerpt("The AI service is currently unavailable. Please try again later.")
-                .score(0.0)
-                .build();
+    /** Reads a nullable string field without assuming it is present. */
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isMissingNode() || value.isNull() ? null : value.asText();
+    }
 
+    /**
+     * Returned when the AI service cannot be reached. No citation is
+     * attached: inventing one would present a service outage as if it were
+     * content found in the user's document.
+     */
+    private AiResponse fallbackResponse(String question) {
         return new AiResponse(
-                "I apologize, but the AI service is currently unavailable. " +
-                "Please ensure the FastAPI service is running at " + aiServiceUrl,
-                List.of(fallback)
+                "The assistant is temporarily unavailable, so this question could not be "
+                        + "answered from your document. Please try again shortly.",
+                List.of()
         );
     }
 }

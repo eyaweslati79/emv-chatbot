@@ -13,202 +13,129 @@ import { DocumentDto } from '../../core/models/document.model';
     <div class="docs-container">
       <div class="docs-header">
         <div>
-          <h2>Gestion Documentaire EMV</h2>
-          <p>Consultez et gérez les spécifications techniques de la base de connaissances</p>
+          <h2>My Documents</h2>
+          <p>PDF documents you uploaded and made searchable by the assistant</p>
         </div>
 
-        <button *ngIf="isAdmin()" class="btn btn-primary" (click)="openUploadModal()">
-          + Déposer un document
-        </button>
+        <label class="btn btn-primary upload-label" [class.disabled]="uploading()">
+          <input type="file" accept="application/pdf,.pdf" (change)="onFileSelected($event)" hidden />
+          {{ uploading() ? 'Uploading…' : '+ Upload PDF' }}
+        </label>
       </div>
 
-      <!-- Filters -->
-      <div class="filter-bar">
-        <div class="filter-group">
-          <label>Livre EMV :</label>
-          <select [(ngModel)]="filterBook" (change)="loadDocuments()" class="select-input">
-            <option value="">Tous les livres</option>
-            <option value="Book 2">EMV Book 2 - Security & Key Management</option>
-            <option value="Book 3">EMV Book 3 - Application Specification</option>
-          </select>
-        </div>
-
-        <div class="filter-group">
-          <label>Technologie :</label>
-          <select [(ngModel)]="filterTech" (change)="loadDocuments()" class="select-input">
-            <option value="">Toutes technologies</option>
-            <option value="contact">Contact</option>
-            <option value="contactless">Contactless (Sans Contact)</option>
-          </select>
-        </div>
+      <div class="banner" *ngIf="statusMessage()" [ngClass]="statusKind()">
+        <span>{{ statusMessage() }}</span>
+        <button class="banner-close" (click)="statusMessage.set('')">✕</button>
       </div>
 
-      <!-- Table / Cards -->
       <div class="table-card">
         <table class="docs-table">
           <thead>
             <tr>
               <th>Document</th>
-              <th>Livre</th>
-              <th>Technologie</th>
-              <th>Version</th>
-              <th>Statut</th>
+              <th>Uploaded by</th>
+              <th>Status</th>
               <th>Chunks</th>
-              <th *ngIf="isAdmin()">Actions</th>
+              <th>Uploaded</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngFor="let doc of documents()">
               <td>
                 <div class="doc-title">{{ doc.title }}</div>
-                <div class="doc-file">{{ doc.fileName || 'Fichier PDF' }}</div>
+                <div class="doc-file">{{ doc.originalFileName || 'PDF file' }}</div>
+                <div class="doc-error" *ngIf="doc.errorMessage">{{ doc.errorMessage }}</div>
               </td>
-              <td><span class="badge">{{ doc.book }}</span></td>
-              <td>{{ doc.technology || 'N/A' }}</td>
-              <td>{{ doc.version || '4.3' }}</td>
+              <td class="muted">{{ doc.uploadedBy }}</td>
               <td>
                 <span class="status-pill" [ngClass]="'status-' + doc.status.toLowerCase()">
                   {{ doc.status }}
                 </span>
               </td>
               <td>{{ doc.chunkCount ?? '-' }}</td>
-              <td *ngIf="isAdmin()" class="action-cell">
+              <td class="muted">{{ doc.uploadedAt | date:'short' }}</td>
+              <td class="action-cell">
                 <button
                   *ngIf="doc.status === 'UPLOADED' || doc.status === 'FAILED'"
                   class="btn-action btn-index"
                   (click)="indexDoc(doc.id)"
-                  title="Simuler l'indexation RAG">
-                  ⚡ Indexer
+                  title="Run RAG indexing">
+                  ⚡ Index
                 </button>
                 <button
                   *ngIf="doc.status === 'INDEXED'"
                   class="btn-action btn-reindex"
                   (click)="reindexDoc(doc.id)"
-                  title="Ré-indexer">
-                  🔄 Re-indexer
+                  title="Re-index">
+                  🔄 Re-index
                 </button>
-                <button class="btn-action btn-delete" (click)="deleteDoc(doc.id)" title="Supprimer">
+                <button class="btn-action btn-delete" (click)="deleteDoc(doc.id)" title="Delete">
                   🗑️
                 </button>
               </td>
             </tr>
 
             <tr *ngIf="documents().length === 0">
-              <td colspan="7" class="empty-row">Aucun document disponible.</td>
+              <td colspan="6" class="empty-row">
+                No documents yet. Upload a PDF to start asking questions about it.
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
-
-      <!-- Upload Modal (Admin only) -->
-      <div *ngIf="showUploadModal" class="modal-backdrop">
-        <div class="modal-card">
-          <h3>Déposer un document EMV (Métadonnées)</h3>
-          <p>En Sprint 01, l'indexation est simulée (la vraie extraction PDF sera en Sprint 02).</p>
-
-          <form (ngSubmit)="submitUpload()">
-            <div class="form-group">
-              <label>Titre du document :</label>
-              <input type="text" [(ngModel)]="newDocTitle" name="title" required class="modal-input" placeholder="ex: EMV Book 2 Security" />
-            </div>
-
-            <div class="form-group">
-              <label>Livre EMV :</label>
-              <select [(ngModel)]="newDocBook" name="book" class="modal-input">
-                <option value="Book 2">Book 2 - Security & Key Management</option>
-                <option value="Book 3">Book 3 - Application Specification</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label>Technologie :</label>
-              <select [(ngModel)]="newDocTech" name="tech" class="modal-input">
-                <option value="contact">Contact</option>
-                <option value="contactless">Contactless</option>
-              </select>
-            </div>
-
-            <div class="form-group">
-              <label>Version :</label>
-              <input type="text" [(ngModel)]="newDocVersion" name="version" class="modal-input" placeholder="v4.3c" />
-            </div>
-
-            <div class="modal-actions">
-              <button type="button" class="btn btn-secondary" (click)="closeUploadModal()">Annuler</button>
-              <button type="submit" class="btn btn-primary">Déposer</button>
-            </div>
-          </form>
-        </div>
-      </div>
     </div>
   `,
   styles: [`
-    .docs-container {
-      display: flex;
-      flex-direction: column;
-      gap: 1.5rem;
-    }
+    .docs-container { display: flex; flex-direction: column; gap: 1.5rem; }
 
     .docs-header {
       display: flex;
       justify-content: space-between;
-      align-items: center;
+      align-items: flex-start;
+      gap: 1rem;
+      flex-wrap: wrap;
     }
 
-    .docs-header h2 {
-      margin: 0;
-      font-size: 1.5rem;
-      color: #f8fafc;
-    }
+    .docs-header h2 { margin: 0; font-size: 1.5rem; color: #f8fafc; }
+    .docs-header p { margin: 0.25rem 0 0 0; color: #94a3b8; font-size: 0.9rem; }
 
-    .docs-header p {
-      margin: 0.25rem 0 0 0;
-      color: #94a3b8;
-      font-size: 0.9rem;
-    }
-
-    .filter-bar {
-      display: flex;
-      gap: 1.5rem;
-      background: #1e293b;
-      padding: 1rem;
-      border-radius: 0.5rem;
-      border: 1px solid #334155;
-    }
-
-    .filter-group {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-
-    .filter-group label {
-      font-size: 0.85rem;
-      color: #cbd5e1;
-    }
-
-    .select-input {
-      background: #0f172a;
-      border: 1px solid #334155;
-      color: white;
-      padding: 0.5rem 0.75rem;
+    .btn {
+      padding: 0.5rem 1rem;
       border-radius: 0.375rem;
+      border: none;
+      cursor: pointer;
+      font-weight: 600;
       font-size: 0.85rem;
     }
+
+    .btn-primary { background: linear-gradient(135deg, #3b82f6, #6366f1); color: white; }
+    .upload-label { display: inline-block; }
+    .upload-label.disabled { opacity: 0.6; pointer-events: none; }
+
+    .banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.7rem 1rem;
+      border-radius: 0.5rem;
+      font-size: 0.85rem;
+    }
+
+    .banner.info { background: rgba(56, 189, 248, 0.15); color: #7dd3fc; }
+    .banner.success { background: rgba(74, 222, 128, 0.15); color: #86efac; }
+    .banner.error { background: rgba(248, 113, 113, 0.15); color: #fca5a5; }
+    .banner-close { background: none; border: none; color: inherit; cursor: pointer; }
 
     .table-card {
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 0.75rem;
-      overflow: hidden;
+      overflow: auto;
     }
 
-    .docs-table {
-      width: 100%;
-      border-collapse: collapse;
-      text-align: left;
-      font-size: 0.9rem;
-    }
+    .docs-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9rem; }
 
     .docs-table th {
       background: #0f172a;
@@ -216,138 +143,59 @@ import { DocumentDto } from '../../core/models/document.model';
       color: #94a3b8;
       font-weight: 600;
       border-bottom: 1px solid #334155;
+      white-space: nowrap;
     }
 
     .docs-table td {
       padding: 0.85rem 1rem;
       border-bottom: 1px solid #334155;
       color: #e2e8f0;
+      vertical-align: top;
     }
 
-    .doc-title {
-      font-weight: 600;
-      color: #38bdf8;
-    }
-
-    .doc-file {
-      font-size: 0.75rem;
-      color: #94a3b8;
-    }
-
-    .badge {
-      background: #334155;
-      color: #e2e8f0;
-      padding: 0.2rem 0.5rem;
-      border-radius: 0.25rem;
-      font-size: 0.75rem;
-    }
+    .doc-title { font-weight: 600; color: #f8fafc; }
+    .doc-file { font-size: 0.75rem; color: #64748b; margin-top: 0.15rem; word-break: break-all; }
+    .doc-error { font-size: 0.75rem; color: #fca5a5; margin-top: 0.25rem; }
+    .muted { color: #94a3b8; font-size: 0.8rem; }
 
     .status-pill {
       padding: 0.2rem 0.6rem;
       border-radius: 9999px;
-      font-size: 0.75rem;
+      font-size: 0.7rem;
       font-weight: 700;
+      white-space: nowrap;
     }
 
-    .status-uploaded { background: #854d0e; color: #fef08a; }
-    .status-processing { background: #1e40af; color: #93c5fd; }
     .status-indexed { background: #166534; color: #86efac; }
+    .status-uploaded { background: #78350f; color: #fcd34d; }
+    .status-processing { background: #1e3a8a; color: #93c5fd; }
     .status-failed { background: #991b1b; color: #fca5a5; }
 
-    .action-cell {
-      display: flex;
-      gap: 0.5rem;
-    }
+    .action-cell { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 
     .btn-action {
-      border: none;
-      padding: 0.35rem 0.65rem;
-      border-radius: 0.375rem;
-      font-size: 0.75rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .btn-index { background: #0284c7; color: white; }
-    .btn-reindex { background: #4f46e5; color: white; }
-    .btn-delete { background: #dc2626; color: white; }
-
-    .empty-row {
-      text-align: center;
-      color: #64748b;
-      padding: 2rem;
-    }
-
-    .btn-primary {
-      background: linear-gradient(135deg, #3b82f6, #6366f1);
-      color: white;
-      border: none;
-      padding: 0.6rem 1.25rem;
-      border-radius: 0.5rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .modal-backdrop {
-      position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0, 0, 0, 0.7);
-      backdrop-filter: blur(4px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 100;
-    }
-
-    .modal-card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 1rem;
-      padding: 2rem;
-      width: 90%;
-      max-width: 480px;
-      color: white;
-    }
-
-    .modal-input {
-      width: 100%;
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 0.5rem;
-      padding: 0.6rem;
-      color: white;
-      margin-top: 0.35rem;
-      box-sizing: border-box;
-    }
-
-    .modal-actions {
-      display: flex;
-      justify-content: flex-end;
-      gap: 0.75rem;
-      margin-top: 1.5rem;
-    }
-
-    .btn-secondary {
       background: #334155;
       border: none;
-      color: white;
-      padding: 0.5rem 1rem;
+      color: #cbd5e1;
+      padding: 0.3rem 0.6rem;
       border-radius: 0.375rem;
       cursor: pointer;
+      font-size: 0.75rem;
+      white-space: nowrap;
     }
+
+    .btn-index:hover { background: #0ea5e9; color: #0f172a; }
+    .btn-reindex:hover { background: #6366f1; color: white; }
+    .btn-delete:hover { background: #991b1b; color: #fca5a5; }
+
+    .empty-row { text-align: center; color: #64748b; padding: 2rem; }
   `]
 })
 export class DocumentsComponent implements OnInit {
   documents = signal<DocumentDto[]>([]);
-  filterBook = '';
-  filterTech = '';
-
-  // Upload modal
-  showUploadModal = false;
-  newDocTitle = '';
-  newDocBook = 'Book 2';
-  newDocTech = 'contact';
-  newDocVersion = 'v4.3';
+  uploading = signal(false);
+  statusMessage = signal('');
+  statusKind = signal<'info' | 'success' | 'error'>('info');
 
   constructor(
     private documentService: DocumentService,
@@ -359,59 +207,78 @@ export class DocumentsComponent implements OnInit {
   }
 
   loadDocuments(): void {
-    this.documentService
-      .getDocuments(this.filterTech || undefined, this.filterBook || undefined)
-      .subscribe({
-        next: (docs) => this.documents.set(docs)
-      });
+    this.documentService.getMyDocuments().subscribe({
+      next: (docs) => this.documents.set(docs)
+    });
   }
 
   isAdmin(): boolean {
     return this.authService.hasRole('ADMIN');
   }
 
-  openUploadModal(): void {
-    this.showUploadModal = true;
-  }
+  onFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
 
-  closeUploadModal(): void {
-    this.showUploadModal = false;
-  }
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      this.setStatus('Only PDF files are accepted.', 'error');
+      input.value = '';
+      return;
+    }
 
-  submitUpload(): void {
-    if (!this.newDocTitle) return;
-    this.documentService
-      .uploadDocument({
-        title: this.newDocTitle,
-        book: this.newDocBook,
-        technology: this.newDocTech,
-        version: this.newDocVersion,
-        fileName: `${this.newDocTitle.toLowerCase().replace(/\s+/g, '-')}.pdf`,
-        fileSizeBytes: 2048500
-      })
-      .subscribe({
-        next: () => {
-          this.closeUploadModal();
-          this.loadDocuments();
-        }
-      });
+    this.uploading.set(true);
+    this.setStatus('Uploading document…', 'info');
+
+    this.documentService.uploadDocument(file).subscribe({
+      next: (doc) => {
+        this.setStatus('Document uploaded. Indexing in progress...', 'info');
+        this.loadDocuments();
+        this.indexDoc(doc.id);
+        input.value = '';
+      },
+      error: (err) => {
+        this.uploading.set(false);
+        this.setStatus(err.error?.message || 'Upload failed. Please try again.', 'error');
+        input.value = '';
+      }
+    });
   }
 
   indexDoc(id: string): void {
     this.documentService.indexDocument(id).subscribe({
-      next: () => this.loadDocuments()
+      next: (doc) => {
+        this.uploading.set(false);
+        this.setStatus(
+          `Document indexed successfully (${doc.chunkCount ?? 0} chunks).`,
+          'success'
+        );
+        this.loadDocuments();
+      },
+      error: (err) => {
+        this.uploading.set(false);
+        this.setStatus(err.error?.message || 'Indexing failed.', 'error');
+        this.loadDocuments();
+      }
     });
   }
 
   reindexDoc(id: string): void {
     this.documentService.reindexDocument(id).subscribe({
-      next: () => this.loadDocuments()
+      next: () => this.loadDocuments(),
+      error: (err) => this.setStatus(err.error?.message || 'Re-indexing failed.', 'error')
     });
   }
 
   deleteDoc(id: string): void {
     this.documentService.deleteDocument(id).subscribe({
-      next: () => this.loadDocuments()
+      next: () => this.loadDocuments(),
+      error: (err) => this.setStatus(err.error?.message || 'Delete failed.', 'error')
     });
+  }
+
+  private setStatus(message: string, kind: 'info' | 'success' | 'error'): void {
+    this.statusMessage.set(message);
+    this.statusKind.set(kind);
   }
 }

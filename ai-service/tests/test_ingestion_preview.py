@@ -27,7 +27,7 @@ def test_ingest_preview_returns_chunks_with_metadata(tmp_path):
         json={
             "documentId": "book2",
             "documentTitle": "EMV Book 2 - Security and Key Management",
-            "book": "Book 2",
+            "originalFileName": "book2.pdf",
             "version": "4.3",
             "filePath": pdf_path,
         },
@@ -39,7 +39,7 @@ def test_ingest_preview_returns_chunks_with_metadata(tmp_path):
     assert data["pagesExtracted"] == 1
     assert data["chunksCreated"] >= 1
     assert data["sampleChunks"][0]["documentId"] == "book2"
-    assert data["sampleChunks"][0]["book"] == "Book 2"
+    assert data["sampleChunks"][0]["originalFileName"] == "book2.pdf"
 
 
 def test_ingest_preview_missing_file_returns_404():
@@ -48,7 +48,7 @@ def test_ingest_preview_missing_file_returns_404():
         json={
             "documentId": "book2",
             "documentTitle": "EMV Book 2",
-            "book": "Book 2",
+            "originalFileName": "book2.pdf",
             "version": "4.3",
             "filePath": "does/not/exist.pdf",
         },

@@ -1,9 +1,9 @@
 export interface Citation {
   documentId?: string;
   documentTitle: string;
-  book: string;
-  section: string;
-  page: number;
+  originalFileName?: string;
+  section?: string;
+  page?: number;
   excerpt: string;
   score: number;
 }
@@ -20,7 +20,8 @@ export interface Message {
 export interface AskRequest {
   conversationId: string;
   question: string;
-  bookFilter?: string;
+  /** The uploaded document the question is about. */
+  documentId: string;
 }
 
 export interface AskResponse {

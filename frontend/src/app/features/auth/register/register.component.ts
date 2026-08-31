@@ -13,14 +13,14 @@ import { AuthService } from '../../../core/services/auth.service';
       <div class="auth-card">
         <div class="auth-header">
           <div class="logo">⚡ EMV Chatbot</div>
-          <h2>Inscription</h2>
-          <p>Créez votre compte pour utiliser le chatbot</p>
+          <h2>Sign up</h2>
+          <p>Create your account to use the chatbot</p>
         </div>
 
         <form (ngSubmit)="onSubmit()" #regForm="ngForm">
           <div class="form-row">
             <div class="form-group">
-              <label for="firstName">Prénom</label>
+              <label for="firstName">First name</label>
               <input
                 type="text"
                 id="firstName"
@@ -32,7 +32,7 @@ import { AuthService } from '../../../core/services/auth.service';
               />
             </div>
             <div class="form-group">
-              <label for="lastName">Nom</label>
+              <label for="lastName">Last name</label>
               <input
                 type="text"
                 id="lastName"
@@ -46,7 +46,7 @@ import { AuthService } from '../../../core/services/auth.service';
           </div>
 
           <div class="form-group">
-            <label for="email">Adresse e-mail</label>
+            <label for="email">Email address</label>
             <input
               type="email"
               id="email"
@@ -59,7 +59,7 @@ import { AuthService } from '../../../core/services/auth.service';
           </div>
 
           <div class="form-group">
-            <label for="password">Mot de passe (min 8 caractères)</label>
+            <label for="password">Password (min 8 characters)</label>
             <input
               type="password"
               id="password"
@@ -77,12 +77,12 @@ import { AuthService } from '../../../core/services/auth.service';
           </div>
 
           <button type="submit" [disabled]="loading" class="btn btn-submit">
-            {{ loading ? "Création du compte..." : "S'inscrire" }}
+            {{ loading ? 'Creating account...' : 'Sign up' }}
           </button>
         </form>
 
         <div class="auth-footer">
-          Vous avez déjà un compte ? <a routerLink="/login">Se connecter</a>
+          Already have an account? <a routerLink="/login">Sign in</a>
         </div>
       </div>
     </div>
@@ -244,7 +244,7 @@ export class RegisterComponent {
       },
       error: (err) => {
         this.loading = false;
-        this.errorMessage = err.error?.message || "Erreur lors de l'inscription";
+        this.errorMessage = err.error?.message || 'Sign-up failed';
       }
     });
   }

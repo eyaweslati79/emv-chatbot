@@ -18,13 +18,17 @@ class Settings(BaseSettings):
     embedding_model_name: str = "paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
 
-    llm_provider: str = "extractive"  # "extractive" (default, no external LLM) | "openai"
-    openai_api_key: str | None = None
-    openai_model: str = "gpt-4o-mini"
+    # Answers are extractive: passages are quoted verbatim from the
+    # uploaded PDF, never generated. No LLM is called.
+    llm_provider: str = "extractive"
 
     chunk_size: int = 1000
     chunk_overlap: int = 180
+    # Below this cosine similarity a passage is treated as unrelated to the
+    # question, and the service refuses rather than quoting something off-topic.
     min_score_threshold: float = 0.35
+    # How many passages a single answer may quote.
+    max_answer_passages: int = 3
 
     cors_allowed_origins: str = "http://localhost:4200,http://localhost:8080"
 

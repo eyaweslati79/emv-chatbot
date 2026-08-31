@@ -1,3 +1,4 @@
+import statistics
 from pathlib import Path
 from typing import TypedDict
 
@@ -7,6 +8,37 @@ import fitz  # PyMuPDF
 class ExtractedPage(TypedDict):
     page: int
     text: str
+    large_font_lines: list[str]
+
+
+def _large_font_lines(pdf_page: "fitz.Page") -> list[str]:
+    """Return lines rendered noticeably larger than the page's body text.
+
+    EMV Book PDFs render a chapter's opening title in a large font (e.g.
+    18pt) while body text, tables, and the Table of Contents all use the
+    same small body font (e.g. 10-11pt). Line *shape* alone (a bare number
+    followed by a title-looking line) is ambiguous with numbered table rows
+    and Table of Contents entries, but font size reliably tells them apart,
+    so this is used to find real chapter-opening headings.
+    """
+    line_records: list[tuple[str, float]] = []
+    for block in pdf_page.get_text("dict")["blocks"]:
+        for line in block.get("lines", []):
+            spans = line.get("spans", [])
+            text = "".join(span["text"] for span in spans).strip()
+            if not text or not spans:
+                continue
+            max_size = max(span["size"] for span in spans)
+            line_records.append((text, max_size))
+
+    if not line_records:
+        return []
+
+    sizes = [size for _, size in line_records]
+    body_size = statistics.median(sizes)
+    threshold = body_size + 3
+
+    return [text for text, size in line_records if size > threshold]
 
 
 def extract_pdf_pages(file_path: str) -> list[ExtractedPage]:
@@ -32,7 +64,13 @@ def extract_pdf_pages(file_path: str) -> list[ExtractedPage]:
         pages: list[ExtractedPage] = []
         for index, pdf_page in enumerate(document):
             text = pdf_page.get_text().strip()
-            pages.append({"page": index + 1, "text": text})
+            pages.append(
+                {
+                    "page": index + 1,
+                    "text": text,
+                    "large_font_lines": _large_font_lines(pdf_page),
+                }
+            )
         return pages
     finally:
         document.close()

@@ -18,6 +18,8 @@ public class ChatController {
     public ResponseEntity<AskResponse> ask(
             @AuthenticationPrincipal UserDetails user,
             @Valid @RequestBody AskRequest req) {
-        return ResponseEntity.ok(chatService.ask(user.getUsername(), req));
+        boolean isAdmin = user.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.ok(chatService.ask(user.getUsername(), isAdmin, req));
     }
 }

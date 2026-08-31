@@ -22,6 +22,13 @@ app:
 ai-service:
   url: ${AI_SERVICE_URL:http://localhost:8000}
 
+documents:
+  # Where user-uploaded PDFs are stored, resolved against the backend's
+  # working directory (mvn spring-boot:run starts in backend/). Ignored by
+  # Git — uploads must never be committed.
+  upload-dir: ${DOCUMENTS_UPLOAD_DIR:uploads}
+  max-file-size-bytes: ${DOCUMENTS_MAX_FILE_SIZE:26214400}
+
 logging:
   level:
     com.example.emvchatbot: INFO

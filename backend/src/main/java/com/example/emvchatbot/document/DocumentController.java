@@ -1,11 +1,13 @@
 package com.example.emvchatbot.document;
 
-import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
 import java.util.List;
 
 @RestController
@@ -15,40 +17,54 @@ public class DocumentController {
 
     private final DocumentService documentService;
 
+    /** Documents the caller uploaded (all of them, for an admin). */
+    @GetMapping("/my")
+    public ResponseEntity<List<DocumentDto>> my(@AuthenticationPrincipal UserDetails user) {
+        return ResponseEntity.ok(documentService.listForUser(user.getUsername(), isAdmin(user)));
+    }
+
     @GetMapping
-    public ResponseEntity<List<DocumentDto>> list(
-            @RequestParam(required = false) String technology,
-            @RequestParam(required = false) String book) {
-        return ResponseEntity.ok(documentService.listDocuments(technology, book));
+    public ResponseEntity<List<DocumentDto>> list(@AuthenticationPrincipal UserDetails user) {
+        return ResponseEntity.ok(documentService.listForUser(user.getUsername(), isAdmin(user)));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<DocumentDto> get(@PathVariable String id) {
-        return ResponseEntity.ok(documentService.getDocument(id));
+    public ResponseEntity<DocumentDto> get(
+            @AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        return ResponseEntity.ok(documentService.getDocument(id, user.getUsername(), isAdmin(user)));
     }
 
-    @PostMapping("/upload")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<DocumentDto> upload(@Valid @RequestBody UploadDocumentRequest req) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(documentService.upload(req));
+    /** Any authenticated user may upload their own PDF. */
+    @PostMapping(path = "/upload", consumes = "multipart/form-data")
+    public ResponseEntity<DocumentDto> upload(
+            @AuthenticationPrincipal UserDetails user,
+            @RequestPart("file") MultipartFile file,
+            @RequestPart(value = "title", required = false) String title) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(documentService.upload(file, title, user.getUsername()));
     }
 
     @PostMapping("/{id}/index")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<DocumentDto> index(@PathVariable String id) {
-        return ResponseEntity.ok(documentService.index(id));
+    public ResponseEntity<DocumentDto> index(
+            @AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        return ResponseEntity.ok(documentService.index(id, user.getUsername(), isAdmin(user)));
     }
 
     @PostMapping("/{id}/reindex")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<DocumentDto> reindex(@PathVariable String id) {
-        return ResponseEntity.ok(documentService.reindex(id));
+    public ResponseEntity<DocumentDto> reindex(
+            @AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        return ResponseEntity.ok(documentService.reindex(id, user.getUsername(), isAdmin(user)));
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Void> delete(@PathVariable String id) {
-        documentService.delete(id);
+    public ResponseEntity<Void> delete(
+            @AuthenticationPrincipal UserDetails user, @PathVariable String id) {
+        documentService.delete(id, user.getUsername(), isAdmin(user));
         return ResponseEntity.noContent().build();
+    }
+
+    private boolean isAdmin(UserDetails user) {
+        return user.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

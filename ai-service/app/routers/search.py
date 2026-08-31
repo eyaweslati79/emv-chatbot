@@ -9,7 +9,7 @@ router = APIRouter(prefix="/search", tags=["search"])
 
 @router.post("", response_model=SearchResponse)
 def search(request: SearchRequest) -> SearchResponse:
-    """Search for chunks semantically similar to a question."""
+    """Search a single document's chunks for the passages closest to a question."""
     try:
         embedding_service = get_embedding_service()
         question_embedding = embedding_service.embed(request.question)
@@ -17,8 +17,8 @@ def search(request: SearchRequest) -> SearchResponse:
         qdrant_service = get_qdrant_service()
         results = qdrant_service.search(
             query_embedding=question_embedding,
+            document_id=request.documentId,
             top_k=request.topK,
-            book_filter=request.bookFilter,
         )
 
         items = [SearchResultItem(**result) for result in results]
