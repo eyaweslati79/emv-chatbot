@@ -72,26 +72,29 @@ def _table_aware_text(pdf_page: "fitz.Page") -> str:
         else:
             rows.append({"top": top, "bottom": bottom, "words": [word]})
 
-    lines: list[list[str]] = []
+    lines: list[tuple[list[str], list[float]]] = []
     for row in rows:
         ordered = sorted(row["words"], key=lambda w: w[0])
         cells: list[str] = []
+        starts: list[float] = []
         current: list[str] = []
         previous_right: float | None = None
         for word in ordered:
-            if previous_right is not None and word[0] - previous_right > _CELL_GAP:
-                cells.append(" ".join(current))
-                current = []
+            if previous_right is None or word[0] - previous_right > _CELL_GAP:
+                if current:
+                    cells.append(" ".join(current))
+                    current = []
+                starts.append(word[0])
             current.append(word[4])
             previous_right = word[2]
         if current:
             cells.append(" ".join(current))
-        lines.append(cells)
+        lines.append((cells, starts))
 
     return "\n".join(_render_lines(lines))
 
 
-def _render_lines(lines: list[list[str]]) -> list[str]:
+def _render_lines(lines: list[tuple[list[str], list[float]]]) -> list[str]:
     """Turn grouped cells into text, folding wrapped cells into their row.
 
     A table's last column often wraps ("Terminal risk management is to" /
@@ -101,11 +104,13 @@ def _render_lines(lines: list[list[str]]) -> list[str]:
     """
     rendered: list[str] = []
     last_row_index: int | None = None
+    last_cell_start: float | None = None
 
-    for cells in lines:
+    for cells, starts in lines:
         if len(cells) >= _MIN_CELLS:
             rendered.append(TABLE_ROW_PREFIX + " | ".join(cells) + " |")
             last_row_index = len(rendered) - 1
+            last_cell_start = starts[-1] if starts else None
             continue
 
         texts = [cell.strip() for cell in cells if cell.strip()]
@@ -113,7 +118,18 @@ def _render_lines(lines: list[list[str]]) -> list[str]:
             last_row_index = None
             continue
 
-        if last_row_index is not None and len(texts) == 1:
+        # Only a genuine wrap continues the row: it starts under the column
+        # it belongs to. Text returning to the left margin is the table's
+        # caption or the next paragraph, and folding that in was swallowing
+        # whole sentences into the final cell.
+        continues_last_cell = (
+            last_row_index is not None
+            and len(texts) == 1
+            and last_cell_start is not None
+            and starts
+            and abs(starts[0] - last_cell_start) <= _CELL_GAP
+        )
+        if continues_last_cell:
             row = rendered[last_row_index]
             rendered[last_row_index] = row[: -len(" |")] + " " + texts[0] + " |"
             continue
@@ -123,6 +139,7 @@ def _render_lines(lines: list[list[str]]) -> list[str]:
         # date — not a table. Kept as separate lines so each stays
         # recognisable as page furniture and can be stripped.
         rendered.extend(texts)
+        last_cell_start = None
         last_row_index = None
 
     return rendered
