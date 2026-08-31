@@ -13,6 +13,7 @@ from qdrant_client.http.models import (
 
 from app.config import get_settings
 from app.services.chunker import Chunk
+from app.services.text_quality import has_substance
 
 _WHITESPACE = re.compile(r"\s+")
 
@@ -119,7 +120,10 @@ class QdrantService:
         results must never leak in from another user's document.
 
         Near-duplicate chunks (same text, e.g. from overlapping windows) are
-        collapsed to their highest-scoring copy.
+        collapsed to their highest-scoring copy, and header-only fragments
+        are skipped: they out-score real content on a question that echoes
+        their section title and would otherwise fill every slot, leaving the
+        passage that actually answers the question unreachable.
         """
         query_filter = Filter(
             must=[FieldCondition(key="documentId", match=MatchValue(value=document_id))]
@@ -128,7 +132,9 @@ class QdrantService:
         response = self.client.query_points(
             collection_name=self.collection_name,
             query=query_embedding,
-            limit=top_k * 3,  # over-fetch so dedup doesn't starve results below top_k
+            # Over-fetch generously: dedup and the header filter both discard
+            # candidates, and headings cluster at the top of the ranking.
+            limit=max(top_k * 8, 40),
             query_filter=query_filter,
         )
 
@@ -136,6 +142,8 @@ class QdrantService:
         seen: set[str] = set()
         for result in response.points:
             text = result.payload.get("text", "")
+            if not has_substance(text):
+                continue
             key = _dedupe_key(text)
             if key in seen:
                 continue

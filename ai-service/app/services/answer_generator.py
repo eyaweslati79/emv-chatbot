@@ -3,6 +3,7 @@ from typing import TypedDict
 
 from app.config import get_settings
 from app.models.search_models import SearchResultItem
+from app.services.text_quality import has_substance
 
 NOT_FOUND_MESSAGE = "The information was not found in the uploaded document."
 
@@ -33,25 +34,6 @@ def _term_overlap(text: str, terms: list[str]) -> int:
     return sum(1 for term in terms if term.lower() in low)
 
 
-def _has_substance(text: str) -> bool:
-    """Reject passages that carry no information.
-
-    PDF extraction interleaves running headers and footers ("EMV 4.3 Book 2",
-    "Page 37", a repeated section title) with the body, and a chunk made only
-    of those scores very highly on a question that echoes the section name —
-    it matches the words while answering nothing.
-
-    Length does most of the work, since headings are short. The lowercase
-    check is a minimum count rather than a ratio on purpose: a dense
-    technical sentence can be mostly acronyms and tag values (SDA, ARQC,
-    9F4A) and must still qualify, whereas a stack of headings has almost no
-    lowercase words at all.
-    """
-    words = _WHITESPACE.sub(" ", text).strip().split()
-    if len(words) < 12:
-        return False
-    lowercase_words = sum(1 for w in words if w[:1].islower())
-    return lowercase_words >= 3
 
 
 class AnswerGenerator:
@@ -120,7 +102,7 @@ class AnswerGenerator:
             if not candidates:
                 return []
 
-        with_substance = [c for c in candidates if _has_substance(c.text)]
+        with_substance = [c for c in candidates if has_substance(c.text)]
         if not with_substance:
             return []
 
