@@ -1,5 +1,7 @@
 import re
 
+from app.services.pdf_extractor import TABLE_ROW_PREFIX
+
 _WHITESPACE = re.compile(r"\s+")
 
 _MIN_WORDS = 12
@@ -63,13 +65,43 @@ def strip_page_furniture(text: str, extra_boilerplate: list[str] | None = None) 
         line = raw_line.strip()
         if not line:
             continue
+        if line.startswith(TABLE_ROW_PREFIX):
+            # Reconstructed table rows are kept whole: folding them into the
+            # paragraph is exactly what made a table unreadable.
+            kept.append(line)
+            continue
         if line.lower() in drop_exact:
             continue
         if any(pattern.match(line) for pattern in _BOILERPLATE_LINE):
             continue
         kept.append(line)
 
-    return _WHITESPACE.sub(" ", " ".join(kept)).strip()
+    return join_preserving_tables(kept)
+
+
+def join_preserving_tables(lines: list[str]) -> str:
+    """Join prose lines into paragraphs while leaving table rows on their own.
+
+    PDF prose is hard-wrapped mid-sentence, so those breaks must go; table
+    rows carry meaning in their layout and must not be merged.
+    """
+    parts: list[str] = []
+    prose: list[str] = []
+
+    def flush() -> None:
+        if prose:
+            parts.append(_WHITESPACE.sub(" ", " ".join(prose)).strip())
+            prose.clear()
+
+    for line in lines:
+        if line.startswith(TABLE_ROW_PREFIX):
+            flush()
+            parts.append(re.sub(r"[ \t]+", " ", line).strip())
+        else:
+            prose.append(line)
+    flush()
+
+    return "\n".join(part for part in parts if part).strip()
 
 
 def has_substance(text: str) -> bool:

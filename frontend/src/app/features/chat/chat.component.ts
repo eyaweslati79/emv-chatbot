@@ -80,7 +80,14 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
 
           <div class="message-bubble" [class.bot-bubble]="msg.role === 'ASSISTANT'">
             <div class="sender-name">{{ msg.role === 'USER' ? 'You' : 'EMV AI Assistant' }}</div>
-            <div class="message-content">{{ msg.content }}</div>
+            <!-- Table rows are rendered in a monospace block so their columns
+                 line up; prose stays in the normal font. -->
+            <div class="message-content">
+              <ng-container *ngFor="let part of renderParts(msg.content)">
+                <pre *ngIf="part.isTable" class="table-block">{{ part.text }}</pre>
+                <span *ngIf="!part.isTable" class="prose">{{ part.text }}</span>
+              </ng-container>
+            </div>
 
             <!-- Source cards -->
             <div *ngIf="msg.citations && msg.citations.length > 0" class="citations-container">
@@ -337,7 +344,22 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
     .bot-bubble { background: #1e293b; border: 1px solid #334155; color: #e2e8f0; }
 
     .sender-name { font-size: 0.7rem; opacity: 0.7; margin-bottom: 0.25rem; font-weight: 600; }
-    .message-content { white-space: pre-wrap; word-wrap: break-word; font-size: 0.92rem; line-height: 1.55; }
+    .message-content { font-size: 0.92rem; line-height: 1.55; }
+    .prose { white-space: pre-wrap; word-wrap: break-word; }
+
+    .table-block {
+      margin: 0.5rem 0;
+      padding: 0.6rem 0.75rem;
+      background: #0b1220;
+      border: 1px solid #334155;
+      border-radius: 0.4rem;
+      overflow-x: auto;
+      font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+      font-size: 0.76rem;
+      line-height: 1.5;
+      white-space: pre;
+      color: #cbd5e1;
+    }
 
     /* ---------- Citations ---------- */
     .citations-container { margin-top: 0.85rem; border-top: 1px solid #334155; padding-top: 0.75rem; }
@@ -627,6 +649,37 @@ export class ChatComponent implements OnInit {
   private setStatus(message: string, kind: 'info' | 'success' | 'error'): void {
     this.statusMessage.set(message);
     this.statusKind.set(kind);
+  }
+
+  /**
+   * Split an answer into prose and table blocks.
+   *
+   * The AI service marks reconstructed table rows with a leading "| " so
+   * their columns can be shown aligned; folding them into the paragraph is
+   * what made a table unreadable.
+   */
+  renderParts(content: string): { isTable: boolean; text: string }[] {
+    const parts: { isTable: boolean; text: string }[] = [];
+    let buffer: string[] = [];
+    let bufferIsTable = false;
+
+    const flush = () => {
+      if (buffer.length === 0) return;
+      parts.push({ isTable: bufferIsTable, text: buffer.join('\n') });
+      buffer = [];
+    };
+
+    for (const line of content.split('\n')) {
+      const isTable = line.trimStart().startsWith('| ');
+      if (isTable !== bufferIsTable) {
+        flush();
+        bufferIsTable = isTable;
+      }
+      buffer.push(line);
+    }
+    flush();
+
+    return parts;
   }
 
   loadMessages(convId: string): void {

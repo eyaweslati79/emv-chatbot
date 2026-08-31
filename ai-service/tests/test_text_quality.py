@@ -1,4 +1,9 @@
-from app.services.text_quality import find_repeated_lines, has_substance, strip_page_furniture
+from app.services.text_quality import (
+    find_repeated_lines,
+    has_substance,
+    join_preserving_tables,
+    strip_page_furniture,
+)
 
 
 def test_strips_running_header_and_footer_from_a_passage():
@@ -62,3 +67,44 @@ def test_has_substance_rejects_headings_but_keeps_acronym_dense_prose():
 
     assert has_substance(heading) is False
     assert has_substance(dense) is True
+
+
+def test_table_rows_stay_on_their_own_lines():
+    # Folding a table into a paragraph is what made it unreadable:
+    # "x x x Terminal risk management is to be performed x x x x x x x ..."
+    lines = [
+        "AIP Byte 1 (Leftmost)",
+        "| b8 | b7 | b6 | b5 | b4 | b3 | b2 | b1 | Meaning |",
+        "| x | x | x | x | 1 | x | x | x | Terminal risk management is to be performed |",
+        "| x | x | x | x | x | 1 | x | x | Issuer authentication is supported |",
+    ]
+
+    joined = join_preserving_tables(lines)
+
+    assert joined.split("\n") == lines
+    assert "performed | x" not in joined
+
+
+def test_prose_lines_are_still_joined_into_a_paragraph():
+    lines = [
+        "Terminal risk management is that portion of risk management",
+        "performed by the terminal to protect the acquirer.",
+    ]
+
+    assert join_preserving_tables(lines) == (
+        "Terminal risk management is that portion of risk management "
+        "performed by the terminal to protect the acquirer."
+    )
+
+
+def test_table_rows_survive_page_furniture_stripping():
+    raw = "\n".join([
+        "C1 Application Interchange Profile",
+        "Page 160",
+        "| x | x | 1 | x | x | x | x | x | DDA supported |",
+    ])
+
+    cleaned = strip_page_furniture(raw, ["EMV 4.3 Book 3"])
+
+    assert "| x | x | 1 | x | x | x | x | x | DDA supported |" in cleaned
+    assert "Page 160" not in cleaned

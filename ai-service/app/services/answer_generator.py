@@ -3,7 +3,7 @@ from typing import TypedDict
 
 from app.config import get_settings
 from app.models.search_models import SearchResultItem
-from app.services.text_quality import has_substance
+from app.services.text_quality import has_substance, join_preserving_tables
 
 NOT_FOUND_MESSAGE = "The information was not found in the uploaded document."
 
@@ -111,12 +111,13 @@ class AnswerGenerator:
 
     @staticmethod
     def _clean(text: str) -> str:
-        """Collapse the layout whitespace that PDF extraction leaves behind.
+        """Collapse the layout whitespace that PDF extraction leaves behind,
+        while keeping reconstructed table rows on their own lines.
 
         Only whitespace is touched: every word, acronym, tag and hex value
         is reproduced exactly as extracted.
         """
-        return _WHITESPACE.sub(" ", text).strip()
+        return join_preserving_tables([line.strip() for line in text.split("\n") if line.strip()])
 
 
 _instance: AnswerGenerator | None = None
