@@ -131,6 +131,37 @@ describe('ChatComponent', () => {
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain('Sources');
     expect(text).toContain('PDF Page: 37');
-    expect(text).toContain('82%');
+    expect(text).toContain('5 SDA');
+  });
+
+  it('shows no similarity percentage, since passages are copied verbatim', () => {
+    flushDocuments([indexedDoc]);
+    component.conversationId = 'conv-1';
+    component.questionText = 'What is SDA?';
+    component.sendQuestion();
+
+    httpMock.expectOne(`${environment.apiUrl}/chat/ask`).flush({
+      messageId: 'm1',
+      answer: 'Answer from the document:\n\n"Offline static data authentication…"',
+      citations: [
+        {
+          documentId: 'doc-1',
+          documentTitle: 'My Spec',
+          originalFileName: 'spec.pdf',
+          section: '5 SDA',
+          page: 37,
+          excerpt: 'Offline static data authentication…',
+          score: 0.82
+        }
+      ]
+    });
+    fixture.detectChanges();
+
+    const text: string = fixture.nativeElement.textContent;
+    // A percentage would read as "this answer is only 82% right", when the
+    // quoted text is in fact identical to the PDF.
+    expect(text).not.toContain('82%');
+    expect(text).not.toContain('Similarity score');
+    expect(text).toContain('Exact quote from the document');
   });
 });

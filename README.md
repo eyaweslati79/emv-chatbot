@@ -18,8 +18,11 @@ incrementally across sprints — see [docs/architecture.md](docs/architecture.md
    moves `UPLOADED → PROCESSING → INDEXED`.
 3. **Ask a question.** Questions are disabled until the document is `INDEXED`.
 4. **Receive exact PDF passages.** The answer is the relevant text copied
-   verbatim from the PDF, followed by source cards showing the document, page,
-   section and similarity score.
+   verbatim from the PDF, followed by source cards showing the document, page
+   and section. No similarity percentage is shown: the passage is reproduced
+   word for word, so a score would read as "this answer is only 80% right"
+   when the text is identical to the source. Retrieval scores are still used
+   internally to decide whether a passage is relevant at all.
 
 Two properties are deliberate:
 

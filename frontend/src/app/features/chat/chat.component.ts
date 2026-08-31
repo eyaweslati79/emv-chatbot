@@ -91,7 +91,10 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
                   <span class="badge" *ngIf="cite.originalFileName">{{ cite.originalFileName }}</span>
                   <span *ngIf="cite.section">Section: {{ cite.section }}</span>
                   <span>PDF Page: {{ cite.page }}</span>
-                  <span class="score">Similarity score: {{ clampScorePercent(cite.score) }}%</span>
+                  <!-- No similarity score: the passage is copied verbatim, so a
+                       percentage would read as "this answer is only 80% right"
+                       when the text is in fact identical to the PDF. -->
+                  <span class="exact">Exact quote from the document</span>
                 </div>
                 <blockquote class="citation-excerpt">"{{ cite.excerpt }}"</blockquote>
               </div>
@@ -357,7 +360,7 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
     }
 
     .badge { background: #334155; color: #cbd5e1; padding: 0.1rem 0.45rem; border-radius: 0.25rem; }
-    .score { color: #4ade80; font-weight: 600; }
+    .exact { color: #4ade80; font-weight: 600; }
 
     .citation-excerpt {
       margin: 0.5rem 0 0;
@@ -625,13 +628,6 @@ export class ChatComponent implements OnInit {
     this.conversationService.getMessages(convId).subscribe({
       next: (msgs) => this.messages.set(msgs)
     });
-  }
-
-  // Qdrant returns a cosine similarity score (roughly -1..1, not a true
-  // "distance"), so *100 is a correct percentage of similarity. Clamped
-  // only to avoid a nonsensical negative percentage.
-  clampScorePercent(score: number): number {
-    return Math.round(Math.max(0, Math.min(1, score)) * 100);
   }
 
   sendQuestion(): void {
