@@ -120,7 +120,8 @@ describe('ChatComponent', () => {
           documentTitle: 'My Spec',
           originalFileName: 'spec.pdf',
           section: '5 SDA',
-          page: 37,
+          page: 49,
+          printedPage: '37',
           excerpt: 'Offline static data authentication…',
           score: 0.82
         }
@@ -130,7 +131,7 @@ describe('ChatComponent', () => {
 
     const text: string = fixture.nativeElement.textContent;
     expect(text).toContain('Sources');
-    expect(text).toContain('PDF Page: 37');
+    expect(text).toContain('Page: 37');
     expect(text).toContain('5 SDA');
   });
 
@@ -149,7 +150,8 @@ describe('ChatComponent', () => {
           documentTitle: 'My Spec',
           originalFileName: 'spec.pdf',
           section: '5 SDA',
-          page: 37,
+          page: 49,
+          printedPage: '37',
           excerpt: 'Offline static data authentication…',
           score: 0.82
         }

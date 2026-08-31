@@ -90,7 +90,11 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
                 <div class="citation-meta">
                   <span class="badge" *ngIf="cite.originalFileName">{{ cite.originalFileName }}</span>
                   <span *ngIf="cite.section">Section: {{ cite.section }}</span>
-                  <span>PDF Page: {{ cite.page }}</span>
+                  <!-- The document's own page number is what a reader cites;
+                       the PDF index differs because of front matter, so both
+                       are shown to make the passage findable either way. -->
+                  <span *ngIf="cite.printedPage">Page: {{ cite.printedPage }}</span>
+                  <span class="pdf-page">PDF page: {{ cite.page }}</span>
                   <!-- No similarity score: the passage is copied verbatim, so a
                        percentage would read as "this answer is only 80% right"
                        when the text is in fact identical to the PDF. -->
@@ -361,6 +365,7 @@ import { FeedbackCategory } from '../../core/models/feedback.model';
 
     .badge { background: #334155; color: #cbd5e1; padding: 0.1rem 0.45rem; border-radius: 0.25rem; }
     .exact { color: #4ade80; font-weight: 600; }
+    .pdf-page { opacity: 0.65; }
 
     .citation-excerpt {
       margin: 0.5rem 0 0;

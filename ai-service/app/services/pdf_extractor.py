@@ -1,14 +1,31 @@
+import re
 import statistics
 from pathlib import Path
 from typing import TypedDict
 
 import fitz  # PyMuPDF
 
+# Documents print their own page number in the footer ("Page 116", "Page iii").
+# That is the number a reader cites, and it differs from the physical page
+# index because of front matter — Book 2's printed page 116 is the PDF's
+# 128th page.
+_PRINTED_PAGE = re.compile(r"^Page\s+([ivxlcdm]+|\d+)$", re.IGNORECASE)
+
 
 class ExtractedPage(TypedDict):
     page: int
+    printed_page: str | None
     text: str
     large_font_lines: list[str]
+
+
+def _printed_page_label(text: str) -> str | None:
+    """Read the page number the document prints on itself, if any."""
+    for line in text.splitlines():
+        match = _PRINTED_PAGE.match(line.strip())
+        if match:
+            return match.group(1)
+    return None
 
 
 def _large_font_lines(pdf_page: "fitz.Page") -> list[str]:
@@ -67,6 +84,7 @@ def extract_pdf_pages(file_path: str) -> list[ExtractedPage]:
             pages.append(
                 {
                     "page": index + 1,
+                    "printed_page": _printed_page_label(text),
                     "text": text,
                     "large_font_lines": _large_font_lines(pdf_page),
                 }

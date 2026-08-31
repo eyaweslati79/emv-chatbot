@@ -91,6 +91,7 @@ public class RagAiServiceClient implements AiServiceClient {
                             .originalFileName(text(citNode, "originalFileName"))
                             .section(text(citNode, "section"))
                             .page(citNode.path("page").isNull() ? null : citNode.path("page").asInt())
+                            .printedPage(text(citNode, "printedPage"))
                             .excerpt(text(citNode, "excerpt"))
                             .score(citNode.path("score").asDouble())
                             .build();

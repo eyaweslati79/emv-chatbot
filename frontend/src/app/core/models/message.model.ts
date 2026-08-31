@@ -4,6 +4,8 @@ export interface Citation {
   originalFileName?: string;
   section?: string;
   page?: number;
+  /** Page number as printed in the document (differs from the PDF index). */
+  printedPage?: string;
   excerpt: string;
   score: number;
 }

@@ -22,6 +22,7 @@ class ChunkPreview(BaseModel):
     originalFileName: str | None = None
     version: str | None = None
     page: int
+    printedPage: str | None = None
     section: str | None = None
     text: str
 

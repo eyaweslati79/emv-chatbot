@@ -45,6 +45,7 @@ def answer(request: AnswerRequest) -> AnswerResponse:
                 originalFileName=chunk.originalFileName,
                 section=chunk.section,
                 page=chunk.page,
+                printedPage=chunk.printedPage,
                 excerpt=chunk.text[:_EXCERPT_MAX_CHARS],
                 score=chunk.score,
             )

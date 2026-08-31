@@ -101,6 +101,7 @@ class QdrantService:
                     "originalFileName": chunk["originalFileName"],
                     "version": chunk["version"],
                     "page": chunk["page"],
+                    "printedPage": chunk["printedPage"],
                     "section": chunk["section"],
                     "text": chunk["text"],
                     "sourceFile": _source_key(source_file) if source_file else None,
@@ -155,6 +156,7 @@ class QdrantService:
                     "documentTitle": result.payload.get("documentTitle"),
                     "originalFileName": result.payload.get("originalFileName"),
                     "page": result.payload.get("page"),
+                    "printedPage": result.payload.get("printedPage"),
                     "section": result.payload.get("section"),
                     "text": text,
                 }

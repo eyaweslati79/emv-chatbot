@@ -15,6 +15,7 @@ class SearchResultItem(BaseModel):
     originalFileName: str | None = None
     section: str | None = None
     page: int | None = None
+    printedPage: str | None = None
     text: str
     score: float
 

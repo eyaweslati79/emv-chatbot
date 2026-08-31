@@ -57,6 +57,7 @@ class Chunk(TypedDict):
     originalFileName: str | None
     version: str | None
     page: int
+    printedPage: str | None
     section: str | None
     text: str
 
@@ -75,15 +76,16 @@ def _build_offset_maps(
     and which section heading that offset falls under.
     """
     text_parts: list[str] = []
-    page_boundaries: list[tuple[int, int]] = []
+    page_boundaries: list[tuple[int, tuple[int, str | None]]] = []
     candidate_boundaries: list[tuple[int, str]] = []
     heading_counts: dict[str, int] = {}
 
     offset = 0
     for extracted_page in pages:
-        page_number = extracted_page["page"]
         page_text = extracted_page["text"]
-        page_boundaries.append((offset, page_number))
+        page_boundaries.append(
+            (offset, (extracted_page["page"], extracted_page.get("printed_page")))
+        )
 
         lines = page_text.splitlines()
         for i, line in enumerate(lines):
@@ -203,7 +205,9 @@ def build_chunks(
 
         chunk_text = full_text[start:end].strip()
         if chunk_text:
-            page = _lookup(page_boundaries, start, pages[0]["page"])
+            page, printed_page = _lookup(
+                page_boundaries, start, (pages[0]["page"], pages[0].get("printed_page"))
+            )
             section = _lookup(section_boundaries, start, None)
             chunks.append(
                 Chunk(
@@ -212,6 +216,7 @@ def build_chunks(
                     originalFileName=original_file_name,
                     version=version,
                     page=page,  # type: ignore[typeddict-item]
+                    printedPage=printed_page,  # type: ignore[typeddict-item]
                     section=section,  # type: ignore[typeddict-item]
                     text=chunk_text,
                 )
