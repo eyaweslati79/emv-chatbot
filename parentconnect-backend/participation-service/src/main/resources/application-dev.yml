@@ -1,0 +1,21 @@
+# =====================================================================
+# Profil "dev" : RÉSERVÉ AU DÉVELOPPEMENT LOCAL.
+# - Active l'endpoint GET /dev/tokens qui génère des JWT de démonstration
+# La sécurité reste active : les tokens de démo sont validés comme les vrais.
+# =====================================================================
+spring:
+  datasource:
+    password: ${DB_PASSWORD:participations_password}
+
+security:
+  jwt:
+    # Valeur de repli pour un lancement depuis l'IDE uniquement. Ne JAMAIS utiliser en production.
+    secret: ${JWT_SECRET:dev-only-insecure-secret-change-me-0123456789}
+
+clients:
+  event-service:
+    api-key: ${INTERNAL_API_KEY:dev-only-internal-api-key}
+
+logging:
+  level:
+    com.parentconnect: DEBUG

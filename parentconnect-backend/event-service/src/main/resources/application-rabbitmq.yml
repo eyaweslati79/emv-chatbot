@@ -1,0 +1,5 @@
+# Profil "rabbitmq" : publication des notifications vers RabbitMQ (Messaging Service).
+management:
+  health:
+    rabbit:
+      enabled: true

@@ -1,0 +1,39 @@
+# =====================================================================
+# Exemple de routes pour l'API Gateway ParentConnect (Spring Cloud Gateway).
+# À intégrer dans le projet API Gateway (hors périmètre de ce dépôt).
+#
+# Les routes de Participation Service partagent le préfixe /api/events avec Event Service :
+# elles doivent donc être déclarées AVANT la route générique /api/events/** (ordre explicite).
+# Les chemins /internal/** ne doivent JAMAIS être exposés par la Gateway.
+# =====================================================================
+spring:
+  cloud:
+    gateway:
+      routes:
+        # --- Participation Service (routes spécifiques, priorité haute) ---
+        - id: participation-join-leave-participants
+          uri: http://participation-service:8086
+          order: 0
+          predicates:
+            - Path=/api/events/{id}/join,/api/events/{id}/leave,/api/events/{id}/participants
+        - id: participation-me-joined
+          uri: http://participation-service:8086
+          order: 0
+          predicates:
+            - Path=/api/events/me/joined
+
+        # --- Event Service (route générique, priorité plus basse) ---
+        - id: event-service
+          uri: http://event-service:8085
+          order: 10
+          predicates:
+            - Path=/api/events,/api/events/**
+
+        # --- Blocage explicite des endpoints interservices ---
+        - id: block-internal
+          uri: no://op
+          order: -1
+          predicates:
+            - Path=/internal/**
+          filters:
+            - SetStatus=404

@@ -1,0 +1,162 @@
+# =====================================================================
+# ParentConnect - Event Service & Participation Service
+# Lancement de toute la pile (2 microservices + 2 bases PostgreSQL) :
+#     docker compose up -d --build
+# Prérequis : copier .env.example en .env (cp .env.example .env)
+# =====================================================================
+name: parentconnect
+
+services:
+
+  # ------------------------- Bases de données -------------------------
+  event-postgres:
+    image: postgres:16-alpine
+    container_name: parentconnect-event-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: events_db
+      POSTGRES_USER: ${EVENT_DB_USER:-events_user}
+      POSTGRES_PASSWORD: ${EVENT_DB_PASSWORD:?EVENT_DB_PASSWORD doit être défini dans .env}
+      TZ: ${TZ:-Europe/Paris}
+      PGTZ: ${TZ:-Europe/Paris}
+    ports:
+      - "${EVENT_DB_HOST_PORT:-5433}:5432"
+    volumes:
+      - event-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - parentconnect-network
+
+  participation-postgres:
+    image: postgres:16-alpine
+    container_name: parentconnect-participation-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: participations_db
+      POSTGRES_USER: ${PARTICIPATION_DB_USER:-participations_user}
+      POSTGRES_PASSWORD: ${PARTICIPATION_DB_PASSWORD:?PARTICIPATION_DB_PASSWORD doit être défini dans .env}
+      TZ: ${TZ:-Europe/Paris}
+      PGTZ: ${TZ:-Europe/Paris}
+    ports:
+      - "${PARTICIPATION_DB_HOST_PORT:-5434}:5432"
+    volumes:
+      - participation-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - parentconnect-network
+
+  # --------------------------- Microservices --------------------------
+  event-service:
+    build:
+      context: ./event-service
+    image: parentconnect-event:1.0
+    container_name: parentconnect-event-service
+    restart: unless-stopped
+    depends_on:
+      event-postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      SERVER_PORT: 8085
+      DB_HOST: event-postgres
+      DB_PORT: 5432
+      DB_NAME: events_db
+      DB_USERNAME: ${EVENT_DB_USER:-events_user}
+      DB_PASSWORD: ${EVENT_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET doit être défini dans .env}
+      JWT_SECRET_ENCODING: ${JWT_SECRET_ENCODING:-RAW}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-}
+      JWT_USER_ID_CLAIM: ${JWT_USER_ID_CLAIM:-userId}
+      JWT_ROLES_CLAIM: ${JWT_ROLES_CLAIM:-roles}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY doit être défini dans .env}
+      EVENT_SERVICE_PUBLIC_URL: ${EVENT_SERVICE_PUBLIC_URL:-http://localhost:8085}
+      RABBITMQ_HOST: rabbitmq
+      TZ: ${TZ:-Europe/Paris}
+    ports:
+      - "${EVENT_SERVICE_HOST_PORT:-8085}:8085"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - parentconnect-network
+
+  participation-service:
+    build:
+      context: ./participation-service
+    image: parentconnect-participation:1.0
+    container_name: parentconnect-participation-service
+    restart: unless-stopped
+    depends_on:
+      participation-postgres:
+        condition: service_healthy
+      event-service:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      SERVER_PORT: 8086
+      DB_HOST: participation-postgres
+      DB_PORT: 5432
+      DB_NAME: participations_db
+      DB_USERNAME: ${PARTICIPATION_DB_USER:-participations_user}
+      DB_PASSWORD: ${PARTICIPATION_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET_ENCODING: ${JWT_SECRET_ENCODING:-RAW}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ISSUER: ${JWT_ISSUER:-}
+      JWT_USER_ID_CLAIM: ${JWT_USER_ID_CLAIM:-userId}
+      JWT_ROLES_CLAIM: ${JWT_ROLES_CLAIM:-roles}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      # Communication interservices par le nom Docker (jamais localhost)
+      EVENT_SERVICE_URL: http://event-service:8085
+      PARTICIPATION_SERVICE_PUBLIC_URL: ${PARTICIPATION_SERVICE_PUBLIC_URL:-http://localhost:8086}
+      RECONCILIATION_INTERVAL: ${RECONCILIATION_INTERVAL:-PT5M}
+      RECONCILIATION_GRACE_SECONDS: ${RECONCILIATION_GRACE_SECONDS:-120}
+      RABBITMQ_HOST: rabbitmq
+      TZ: ${TZ:-Europe/Paris}
+    ports:
+      - "${PARTICIPATION_SERVICE_HOST_PORT:-8086}:8086"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    networks:
+      - parentconnect-network
+
+  # ---------------- RabbitMQ (FACULTATIF, non démarré par défaut) ----------------
+  # Démarrage : docker compose --profile rabbitmq up -d --build
+  # et SPRING_PROFILES_ACTIVE=dev,rabbitmq (ou rabbitmq) dans .env
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: parentconnect-rabbitmq
+    profiles: ["rabbitmq"]
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    networks:
+      - parentconnect-network
+
+networks:
+  parentconnect-network:
+    name: parentconnect-network
+    driver: bridge
+
+volumes:
+  event-postgres-data:
+    name: parentconnect-event-postgres-data
+  participation-postgres-data:
+    name: parentconnect-participation-postgres-data

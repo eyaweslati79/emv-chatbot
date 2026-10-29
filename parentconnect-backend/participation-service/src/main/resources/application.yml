@@ -1,0 +1,113 @@
+# =====================================================================
+# Participation Service - configuration par défaut (production-ready)
+# Tous les secrets proviennent des variables d'environnement.
+# =====================================================================
+server:
+  port: ${SERVER_PORT:8086}
+  shutdown: graceful
+  error:
+    include-message: never
+    include-stacktrace: never
+
+spring:
+  application:
+    name: participation-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:participations_db}
+    username: ${DB_USERNAME:participations_user}
+    password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 10000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate          # le schéma est géré exclusivement par Flyway
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # Le seed de démo (profil dev) peut avoir été appliqué : on l'ignore s'il est absent du classpath courant
+    ignore-migration-patterns: "*:missing"
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+  data:
+    web:
+      pageable:
+        max-page-size: 100
+        default-page-size: 20
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:}
+    secret-encoding: ${JWT_SECRET_ENCODING:RAW}
+    algorithm: ${JWT_ALGORITHM:HS256}
+    issuer: ${JWT_ISSUER:}
+    user-id-claim: ${JWT_USER_ID_CLAIM:userId}
+    roles-claim: ${JWT_ROLES_CLAIM:roles}
+    clock-skew-seconds: 30
+
+clients:
+  event-service:
+    # Nom du service Docker (jamais localhost entre conteneurs)
+    base-url: ${EVENT_SERVICE_URL:http://localhost:8085}
+    api-key: ${INTERNAL_API_KEY:}
+    connect-timeout: ${EVENT_SERVICE_CONNECT_TIMEOUT:PT2S}
+    read-timeout: ${EVENT_SERVICE_READ_TIMEOUT:PT5S}
+    max-attempts: ${EVENT_SERVICE_MAX_ATTEMPTS:3}
+    initial-backoff: ${EVENT_SERVICE_INITIAL_BACKOFF:PT0.2S}
+
+app:
+  public-url: ${PARTICIPATION_SERVICE_PUBLIC_URL:http://localhost:8086}
+  messaging:
+    exchange: parentconnect.events
+  reconciliation:
+    enabled: ${RECONCILIATION_ENABLED:true}
+    interval: ${RECONCILIATION_INTERVAL:PT5M}
+    initial-delay: PT1M
+    grace-seconds: ${RECONCILIATION_GRACE_SECONDS:120}
+    batch-size: 200
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    rabbit:
+      enabled: false              # RabbitMQ n'est pas requis hors profil "rabbitmq"
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ParentConnect Participation Service
+    version: 1.0.0
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+    persist-authorization: true
+    display-request-duration: true
+  api-docs:
+    path: /v3/api-docs
+
+logging:
+  level:
+    root: INFO
+    com.parentconnect: INFO

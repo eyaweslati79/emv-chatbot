@@ -1,0 +1,15 @@
+security:
+  jwt:
+    secret: test-secret-for-integration-tests-0123456789-abcdef
+  internal:
+    api-key: test-internal-key
+
+app:
+  scheduling:
+    complete-events:
+      enabled: false
+
+logging:
+  level:
+    com.parentconnect: INFO
+    org.testcontainers: WARN

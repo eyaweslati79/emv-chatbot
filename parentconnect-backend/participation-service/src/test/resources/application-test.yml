@@ -1,0 +1,20 @@
+security:
+  jwt:
+    secret: test-secret-for-integration-tests-0123456789-abcdef
+
+clients:
+  event-service:
+    api-key: test-internal-key
+    connect-timeout: PT1S
+    read-timeout: PT1S
+    max-attempts: 3
+    initial-backoff: PT0.01S
+
+app:
+  reconciliation:
+    enabled: false
+
+logging:
+  level:
+    com.parentconnect: INFO
+    org.testcontainers: WARN
