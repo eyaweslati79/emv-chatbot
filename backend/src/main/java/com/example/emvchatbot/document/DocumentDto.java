@@ -17,6 +17,7 @@ public class DocumentDto {
     private DocumentStatus status;
     private Integer chunkCount;
     private Instant uploadedAt;
+
     private Instant indexedAt;
     private String errorMessage;
 }

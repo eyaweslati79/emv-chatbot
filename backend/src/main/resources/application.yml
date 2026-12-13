@@ -4,6 +4,12 @@ spring:
   data:
     mongodb:
       uri: ${MONGO_URI:mongodb://localhost:27017/emv_chatbot}
+  jackson:
+    serialization:
+      # Write Instant as ISO-8601, not Jackson's default numeric epoch.
+      # The default is a decimal count of *seconds*, which the browser
+      # reads as milliseconds and renders as January 1970.
+      write-dates-as-timestamps: false
   servlet:
     multipart:
       max-file-size: 25MB
