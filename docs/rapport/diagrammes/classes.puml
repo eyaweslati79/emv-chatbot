@@ -1,0 +1,114 @@
+@startuml classes
+' Diagramme de classes du domaine — EMV Chatbot
+' Figure 4 du rapport de stage.
+'
+' Les classes Feedback et FeedbackCategory ont été retirées : la
+' fonctionnalité d'avis n'est pas couverte par le rapport.
+'
+' Rendu : java -jar plantuml.jar -tpng -charset UTF-8 -Playout=smetana
+
+skinparam backgroundColor White
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ArrowColor #444444
+
+' Les attributs sont listés tels quels : pas de pictogramme de visibilité,
+' qui n'apporte rien ici et alourdit la lecture.
+skinparam classAttributeIconSize 0
+hide circle
+
+skinparam class {
+  BorderColor #1F4E79
+  BackgroundColor #DEEBF7
+  HeaderBackgroundColor #1F4E79
+  FontColor #000000
+}
+skinparam enum {
+  BorderColor #BF8F00
+  BackgroundColor #FFF9E6
+  HeaderBackgroundColor #BF8F00
+  FontColor #000000
+}
+
+left to right direction
+
+class User {
+  id : String
+  firstName : String
+  lastName : String
+  email : String
+  ' {field} force la lecture en attribut : sans lui, les parenthèses
+  ' font passer la ligne pour une méthode, placée dans un compartiment à part.
+  {field} password : String (BCrypt)
+  role : Role
+  createdAt : Instant
+}
+
+class Conversation {
+  id : String
+  userId : String
+  title : String
+  createdAt : Instant
+  updatedAt : Instant
+}
+
+class Message {
+  id : String
+  conversationId : String
+  role : USER | ASSISTANT
+  content : String
+  citations : List<Citation>
+  createdAt : Instant
+}
+
+' La citation est imbriquée dans le message : c'est elle qui porte la
+' traçabilité d'une réponse jusqu'à la page du PDF.
+class Citation #E2F0D9;line:2E6B38 {
+  documentId : String
+  documentTitle : String
+  originalFileName : String
+  section : String
+  page : int
+  printedPage : String
+  excerpt : String
+  score : double
+}
+
+class EmvDocument {
+  id : String
+  title : String
+  originalFileName : String
+  uploadedBy : String
+  version : String
+  fileSizeBytes : long
+  status : DocumentStatus
+  chunkCount : int
+  uploadedAt : Instant
+  indexedAt : Instant
+  errorMessage : String
+}
+
+enum Role {
+  USER
+  ADMIN
+  EXPERT
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  INDEXED
+  FAILED
+}
+
+User "1" -- "0..*" Conversation : possède >
+User "1" -- "0..*" EmvDocument : téléverse >
+Conversation "1" *-- "0..*" Message : contient >
+Message "1" *-- "0..*" Citation : cite >
+Citation "0..*" --> "1" EmvDocument : référence >
+
+User ..> Role : a pour
+EmvDocument ..> DocumentStatus
+
+@enduml

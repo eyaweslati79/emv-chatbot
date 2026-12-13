@@ -1,0 +1,79 @@
+@startuml cas_utilisation
+' Diagramme de cas d'utilisation global — EMV Chatbot
+' Figure 1 du rapport de stage.
+'
+' La fonctionnalité d'avis (évaluer une réponse, consulter tous les
+' avis) a été retirée : elle n'est pas couverte par le rapport.
+'
+' Rendu : java -jar plantuml.jar -tpng -charset UTF-8 -Playout=smetana
+
+skinparam backgroundColor White
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam ArrowColor #444444
+skinparam actorStyle awesome
+
+skinparam actor {
+  BorderColor #1F3864
+  BackgroundColor White
+}
+skinparam usecase {
+  BorderColor #1F4E79
+  BackgroundColor #DEEBF7
+  FontColor #000000
+}
+
+left to right direction
+
+actor "Utilisateur" as U
+actor "Administrateur" as A
+actor "Service IA\n«système» FastAPI" as IA
+
+rectangle "Système : EMV Chatbot" {
+
+  usecase "Créer un compte" as UC1
+  usecase "S'authentifier" as UC2
+  usecase "Gérer son profil\n(infos, mot de passe, suppression)" as UC3
+  usecase "Gérer ses conversations\n(créer, renommer, supprimer)" as UC4
+  usecase "Consulter l'historique\ndes messages" as UC5
+  usecase "Téléverser un PDF" as UC6
+  usecase "Consulter ses documents" as UC7
+  usecase "Indexer / réindexer\nun document" as UC8
+  usecase "Supprimer un document" as UC9
+  usecase "Poser une question\nsur un document indexé" as UC10
+  usecase "Consulter les sources\n(page, section, extrait)" as S4
+
+  ' Cas pris en charge par le service IA (vert).
+  usecase "Extraire, découper\net vectoriser le PDF" as S1 #E2F0D9;line:2E6B38
+  usecase "Supprimer les vecteurs\ndu document" as S2 #E2F0D9;line:2E6B38
+  usecase "Rechercher les passages\npertinents" as S3 #E2F0D9;line:2E6B38
+
+  ' Cas réservé à l'administrateur (ocre).
+  usecase "Accéder aux documents\nde tous les utilisateurs" as UC11 #FFF2CC;line:BF8F00
+}
+
+U --> UC1
+U --> UC2
+U --> UC3
+U --> UC4
+U --> UC5
+U --> UC6
+U --> UC7
+U --> UC8
+U --> UC9
+U --> UC10
+
+A --> UC11
+A --|> U
+
+UC8 ..> S1 : <<include>>
+UC9 ..> S2 : <<include>>
+UC10 ..> S3 : <<include>>
+S4 ..> UC10 : <<extend>>
+
+S1 -- IA
+S2 -- IA
+S3 -- IA
+
+@enduml
