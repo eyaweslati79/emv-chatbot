@@ -12,6 +12,17 @@ All endpoints (except register/login) require header `Authorization: Bearer <jwt
 | POST | `/api/auth/login` | Public | Authenticate, returns JWT + user |
 | GET | `/api/auth/me` | Authenticated | Return the current authenticated user |
 
+## Profile
+
+Self-service account management; every endpoint acts on the caller's own account.
+
+| Method | Path | Access | Description |
+|---|---|---|---|
+| GET | `/api/profile` | Authenticated | Return the caller's profile plus document/conversation counts |
+| PUT | `/api/profile` | Authenticated | Update first name, last name and email; re-issues the JWT when the email changed |
+| PUT | `/api/profile/password` | Authenticated | Change the password, current password required |
+| DELETE | `/api/profile` | Authenticated | Delete the account and all its data, current password required in the body |
+
 ## Conversations
 
 | Method | Path | Access | Description |

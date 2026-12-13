@@ -37,6 +37,24 @@ Two properties are deliberate:
 Each user sees and queries only their own uploaded documents; an ADMIN can see
 all of them.
 
+## Account management
+
+**My Profile** (sidebar → *My Profile*, or the user card at the bottom of the
+sidebar) lets a signed-in user manage their own account:
+
+- **View** their name, email, role, join date, and how many documents and
+  conversations are attached to the account.
+- **Update** their first name, last name and email. Changing the email also
+  changes the address used to sign in: the backend re-issues the JWT (its
+  subject is the email, so the old token would stop working) and moves the
+  user's documents across, since documents are scoped by uploader email.
+- **Change their password**, confirming the current one first. The new
+  password must be at least 8 characters and different from the old one.
+- **Delete their account**, confirming with their password *and* by typing
+  `DELETE`. This is irreversible and cascades: uploaded PDFs (the stored file
+  and its vectors in Qdrant), conversations with all their messages, and
+  feedback are removed before the user record itself.
+
 ## Technologies
 
 **Backend**: Spring Boot 3, Spring Security, JWT, MongoDB, REST API

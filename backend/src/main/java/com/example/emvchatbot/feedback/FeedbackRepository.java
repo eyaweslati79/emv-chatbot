@@ -6,4 +6,6 @@ import java.util.List;
 public interface FeedbackRepository extends MongoRepository<Feedback, String> {
     List<Feedback> findAllByOrderByCreatedAtDesc();
     boolean existsByMessageIdAndUserId(String messageId, String userId);
+
+    void deleteAllByUserId(String userId);
 }

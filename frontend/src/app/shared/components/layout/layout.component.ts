@@ -54,6 +54,9 @@ import { Conversation } from '../../../core/models/conversation.model';
           <a routerLink="/documents" routerLinkActive="active" class="nav-item">
             <span>📚</span> EMV Documents
           </a>
+          <a routerLink="/profile" routerLinkActive="active" class="nav-item">
+            <span>👤</span> My Profile
+          </a>
           <a *ngIf="isAdmin()" routerLink="/admin/feedback" routerLinkActive="active" class="nav-item admin-link">
             <span>🛡️</span> User Feedback
           </a>
@@ -61,11 +64,13 @@ import { Conversation } from '../../../core/models/conversation.model';
 
         <!-- User Profile -->
         <div class="user-profile" *ngIf="user()">
-          <div class="avatar">{{ user()?.firstName?.charAt(0) || 'U' }}</div>
-          <div class="user-info">
-            <div class="user-name">{{ user()?.firstName }} {{ user()?.lastName }}</div>
-            <div class="user-role">{{ user()?.role }}</div>
-          </div>
+          <a class="user-link" routerLink="/profile" title="Manage your profile">
+            <div class="avatar">{{ user()?.firstName?.charAt(0) || 'U' }}</div>
+            <div class="user-info">
+              <div class="user-name">{{ user()?.firstName }} {{ user()?.lastName }}</div>
+              <div class="user-role">{{ user()?.role }}</div>
+            </div>
+          </a>
           <button class="icon-btn logout-btn" (click)="logout()" title="Log out">🚪</button>
         </div>
       </aside>
@@ -251,6 +256,23 @@ import { Conversation } from '../../../core/models/conversation.model';
       align-items: center;
       gap: 0.75rem;
       background: #0f172a;
+    }
+
+    .user-link {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      overflow: hidden;
+      text-decoration: none;
+      color: inherit;
+      border-radius: 0.375rem;
+      padding: 0.25rem;
+      transition: background 0.2s;
+    }
+
+    .user-link:hover {
+      background: #1e293b;
     }
 
     .avatar {

@@ -27,6 +27,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/documents/documents.component').then(m => m.DocumentsComponent)
       },
       {
+        path: 'profile',
+        loadComponent: () => import('./features/profile/profile.component').then(m => m.ProfileComponent)
+      },
+      {
         path: 'admin/feedback',
         canActivate: [roleGuard('ADMIN')],
         loadComponent: () => import('./features/admin-feedback/admin-feedback.component').then(m => m.AdminFeedbackComponent)
